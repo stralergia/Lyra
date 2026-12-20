@@ -30,8 +30,12 @@ class LoginWindow(QMainWindow):
         self.info.setStyleSheet("padding: 10px; background: #1e221d; color: #e2e8de; font-size: 13px;")
         layout.addWidget(self.info)
 
-        import os
+        import os, shutil
+        from pathlib import Path
         prof_dir = os.path.expanduser("~/.local/share/lyra/webprofile")
+        auth_path = Path.home() / ".config/lyra/session.json"
+        if not auth_path.exists() and os.path.exists(prof_dir):
+            shutil.rmtree(prof_dir, ignore_errors=True)
         os.makedirs(prof_dir, exist_ok=True)
         profile = QWebEngineProfile("lyra_profile", self)
         profile.setPersistentStoragePath(prof_dir)

@@ -1221,21 +1221,31 @@ class MusicBackend(QObject):
 
     @Slot()
     def logout(self):
-        for fpath in (AUTH_PATH, CACHE_PATH):
+        import shutil
+        from pathlib import Path
+
+        for fpath in (AUTH_PATH, CACHE_PATH, Path.home() / ".cache/lyra/cookies.txt"):
             if fpath.exists():
                 try:
                     fpath.unlink()
                 except Exception:
                     pass
-        self._yt = None
-        self._liked_ids = set()
+
         self._current_pid = ""
         self._current_ptitle = ""
         self._saved_pids = set()
-        if False and hasattr(self, "_web_player"):
+
+        if hasattr(self, "_web_player"):
             self._web_player.setUrl(QUrl("about:blank"))
+
         if hasattr(self, "_web_profile"):
             self._web_profile.cookieStore().deleteAllCookies()
+            self._web_profile.clearHttpCache()
+
+        prof_dir = Path.home() / ".local/share/lyra/webprofile"
+        if prof_dir.exists():
+            shutil.rmtree(prof_dir, ignore_errors=True)
+
         self._url_cache = {}
         self._downloading = set()
         self._logged_in = False

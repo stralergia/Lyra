@@ -1640,6 +1640,7 @@ ApplicationWindow {
 
                         Item { Layout.fillHeight: true }
                     }
+                    }
 
                     // LİSTE GÖRÜNÜMÜ (Beğenilenler, Playlist, Arama)
                     GridView {
@@ -1718,7 +1719,6 @@ ApplicationWindow {
                             }
                         }
                         }
-                    }
                 }
 
             }

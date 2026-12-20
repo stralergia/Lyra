@@ -1059,6 +1059,8 @@ class MusicBackend(QObject):
         self._search_suggestions = []
         self._recent_searches = []
         self._search_filter = "all"
+        self._yt = None
+        self._liked_ids = set()
         self._current_pid = ""
         self._current_ptitle = ""
         self._saved_pids = set()

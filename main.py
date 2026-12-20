@@ -1638,22 +1638,22 @@ class MusicBackend(QObject):
                 if data.get("title"):
                     real_title = data["title"]
                 items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"[open_playlist #1 error] {e}")
             if not items:
                 try:
                     data = self._yt.get_watch_playlist(playlistId=clean_id, limit=60)
                     items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[open_playlist #2 error] {e}")
             if not items:
                 try:
                     data = self._yt.get_playlist(playlist_id, limit=100)
                     if data.get("title"):
                         real_title = data["title"]
                     items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[open_playlist #3 error] {e}")
             self._current_ptitle = real_title
             self._tracks = items
             self.tracksChanged.emit()
@@ -2544,6 +2544,7 @@ class MusicBackend(QObject):
         except Exception:
             pass
 
+    @Slot()
     def toggle_play(self):
         if False and hasattr(self, "_web_player"):
             host = self._web_player.url().host()

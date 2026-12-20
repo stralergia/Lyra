@@ -75,30 +75,6 @@ LYRA_LOCK_PATH = Path("/tmp/lyra-instance.lock")
 LYRA_SOCK_PATH = "/tmp/lyra-instance.sock"
 _LYRA_LOCK_FD = None
 
-def _acquire_single_instance_lock() -> bool:
-    global _LYRA_LOCK_FD
-    LYRA_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
-    fd = open(LYRA_LOCK_PATH, "a+", encoding="utf-8")
-    try:
-        _fcntl.flock(fd.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
-    except BlockingIOError:
-        fd.close()
-        # Mevcut ornege one cik sinyali gonder (en fazla 1sn bekle)
-        try:
-            import socket as _sock
-            with _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM) as s:
-                s.settimeout(1.0)
-                s.connect(LYRA_SOCK_PATH)
-                s.sendall(b"RAISE\n")
-        except Exception:
-            pass
-        return False
-    fd.seek(0)
-    fd.truncate()
-    fd.write(str(os.getpid()))
-    fd.flush()
-    _LYRA_LOCK_FD = fd
-    return True
 
 VAULT_DIR = Path.home() / ".cache/lyra/vault"
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
@@ -2629,8 +2605,6 @@ def main():
     app = QApplication(sys.argv)
     if not _acquire_single_instance_lock():
         return
-    if not _acquire_single_instance_lock():
-        return
 
     theme = ThemeBridge()
     music = MusicBackend()
@@ -2652,45 +2626,6 @@ def main():
 
     def _toggle_window():
         wins = engine.rootObjects()
-        import socket as _lyra_sock, threading as _lyra_th
-        try:
-            os.unlink(LYRA_SOCK_PATH)
-        except FileNotFoundError:
-            pass
-        _lyra_srv = _lyra_sock.socket(_lyra_sock.AF_UNIX, _lyra_sock.SOCK_STREAM)
-        _lyra_srv.bind(LYRA_SOCK_PATH)
-        _lyra_srv.listen(4)
-        _lyra_srv.settimeout(0.5)
-        _lyra_stop = _lyra_th.Event()
-        def _lyra_raise_ui():
-            for w in engine.rootObjects():
-                try:
-                    w.setProperty('visible', True)
-                    if hasattr(w, 'showNormal'): w.showNormal()
-                    if hasattr(w, 'raise_'): w.raise_()
-                    if hasattr(w, 'requestActivate'): w.requestActivate()
-                except Exception:
-                    pass
-        _lyra_raise_sig = QTimer()
-        def _lyra_srv_loop():
-            while not _lyra_stop.is_set():
-                try:
-                    conn, _ = _lyra_srv.accept()
-                    with conn:
-                        _ = conn.recv(64)
-                    QTimer.singleShot(0, _lyra_raise_ui)
-                except TimeoutError:
-                    continue
-                except Exception:
-                    break
-        _lyra_th.Thread(target=_lyra_srv_loop, daemon=True).start()
-        def _lyra_cleanup():
-            _lyra_stop.set()
-            try: _lyra_srv.close()
-            except Exception: pass
-            try: os.unlink(LYRA_SOCK_PATH)
-            except FileNotFoundError: pass
-        app.aboutToQuit.connect(_lyra_cleanup)
         import socket as _lyra_sock, threading as _lyra_th
         try:
             os.unlink(LYRA_SOCK_PATH)

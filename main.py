@@ -38,8 +38,6 @@ from PySide6.QtQml import QQmlApplicationEngine
 from ytmusicapi import YTMusic
 import yt_dlp
 
-
-
 import fcntl as _fcntl
 LYRA_LOCK_PATH = Path("/tmp/lyra-instance.lock")
 LYRA_SOCK_PATH = "/tmp/lyra-instance.sock"
@@ -53,7 +51,6 @@ def _acquire_single_instance_lock() -> bool:
         _fcntl.flock(fd.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
     except BlockingIOError:
         fd.close()
-        # Mevcut ornege one cik sinyali gonder (en fazla 1sn bekle)
         try:
             import socket as _sock
             with _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM) as s:
@@ -69,12 +66,6 @@ def _acquire_single_instance_lock() -> bool:
     fd.flush()
     _LYRA_LOCK_FD = fd
     return True
-
-import fcntl as _fcntl
-LYRA_LOCK_PATH = Path("/tmp/lyra-instance.lock")
-LYRA_SOCK_PATH = "/tmp/lyra-instance.sock"
-_LYRA_LOCK_FD = None
-
 
 VAULT_DIR = Path.home() / ".cache/lyra/vault"
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
@@ -2605,6 +2596,13 @@ def main():
     app = QApplication(sys.argv)
     if not _acquire_single_instance_lock():
         return
+    app.setQuitOnLastWindowClosed(False)
+    _assets = Path(__file__).resolve().parent / "assets"
+    _app_icon = QIcon(str(_assets / "lyra.svg"))
+    _tray_icon = QIcon(str(_assets / "lyra-tray.svg"))
+    app.setWindowIcon(_app_icon)
+    app.setApplicationName("Lyra")
+    app.setDesktopFileName("lyra")
 
     theme = ThemeBridge()
     music = MusicBackend()
@@ -2645,7 +2643,6 @@ def main():
                     if hasattr(w, 'requestActivate'): w.requestActivate()
                 except Exception:
                     pass
-        _lyra_raise_sig = QTimer()
         def _lyra_srv_loop():
             while not _lyra_stop.is_set():
                 try:

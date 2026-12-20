@@ -33,10 +33,39 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, Property, Signal, Slot, QTimer
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import QGuiApplication, QIcon, QAction
 from PySide6.QtQml import QQmlApplicationEngine
 from ytmusicapi import YTMusic
 import yt_dlp
+
+
+LYRA_SINGLE_INSTANCE_KEY = "lyra_single_instance_socket"
+
+def _try_focus_existing_lyra(key: str = LYRA_SINGLE_INSTANCE_KEY) -> bool:
+    sock = QLocalSocket()
+    sock.connectToServer(key)
+    if sock.waitForConnected(250):
+        sock.write(b"RAISE\n")
+        sock.waitForBytesWritten(250)
+        sock.disconnectFromServer()
+        return True
+    return False
+
+def _start_lyra_instance_server(on_raise, key: str = LYRA_SINGLE_INSTANCE_KEY) -> QLocalServer:
+    QLocalServer.removeServer(key)
+    server = QLocalServer()
+    if not server.listen(key):
+        return server
+
+    def _on_new_connection():
+        conn = server.nextPendingConnection()
+        if conn is None:
+            return
+        conn.readyRead.connect(lambda c=conn: (c.readAll(), on_raise(), c.deleteLater()))
+
+    server.newConnection.connect(_on_new_connection)
+    return server
 
 VAULT_DIR = Path.home() / ".cache/lyra/vault"
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
@@ -2565,6 +2594,8 @@ class MusicBackend(QObject):
 
 def main():
     app = QApplication(sys.argv)
+    if _try_focus_existing_lyra():
+        return
     app.setQuitOnLastWindowClosed(False)
     _assets = Path(__file__).resolve().parent / "assets"
     _app_icon = QIcon(str(_assets / "lyra.svg"))
@@ -2593,6 +2624,27 @@ def main():
 
     def _toggle_window():
         wins = engine.rootObjects()
+        def _raise_lyra_window():
+            for w in engine.rootObjects():
+                try:
+                    if w.property('visible') is False:
+                        w.setProperty('visible', True)
+                    if hasattr(w, 'showNormal'):
+                        w.showNormal()
+                    if hasattr(w, 'raise_'):
+                        w.raise_()
+                    if hasattr(w, 'requestActivate'):
+                        w.requestActivate()
+                except Exception:
+                    pass
+        _instance_server = _start_lyra_instance_server(_raise_lyra_window)
+        def _cleanup_instance_server():
+            try:
+                _instance_server.close()
+            except Exception:
+                pass
+            QLocalServer.removeServer(LYRA_SINGLE_INSTANCE_KEY)
+        app.aboutToQuit.connect(_cleanup_instance_server)
         if not wins:
             return
         w = wins[0]

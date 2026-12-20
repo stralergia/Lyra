@@ -33,39 +33,42 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, Property, Signal, Slot, QTimer
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import QGuiApplication, QIcon, QAction
 from PySide6.QtQml import QQmlApplicationEngine
 from ytmusicapi import YTMusic
 import yt_dlp
 
 
-LYRA_SINGLE_INSTANCE_KEY = "lyra_single_instance_socket"
 
-def _try_focus_existing_lyra(key: str = LYRA_SINGLE_INSTANCE_KEY) -> bool:
-    sock = QLocalSocket()
-    sock.connectToServer(key)
-    if sock.waitForConnected(250):
-        sock.write(b"RAISE\n")
-        sock.waitForBytesWritten(250)
-        sock.disconnectFromServer()
-        return True
-    return False
+import fcntl as _fcntl
+LYRA_LOCK_PATH = Path("/tmp/lyra-instance.lock")
+LYRA_SOCK_PATH = "/tmp/lyra-instance.sock"
+_LYRA_LOCK_FD = None
 
-def _start_lyra_instance_server(on_raise, key: str = LYRA_SINGLE_INSTANCE_KEY) -> QLocalServer:
-    QLocalServer.removeServer(key)
-    server = QLocalServer()
-    if not server.listen(key):
-        return server
-
-    def _on_new_connection():
-        conn = server.nextPendingConnection()
-        if conn is None:
-            return
-        conn.readyRead.connect(lambda c=conn: (c.readAll(), on_raise(), c.deleteLater()))
-
-    server.newConnection.connect(_on_new_connection)
-    return server
+def _acquire_single_instance_lock() -> bool:
+    global _LYRA_LOCK_FD
+    LYRA_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd = open(LYRA_LOCK_PATH, "a+", encoding="utf-8")
+    try:
+        _fcntl.flock(fd.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+    except BlockingIOError:
+        fd.close()
+        # Mevcut ornege one cik sinyali gonder (en fazla 1sn bekle)
+        try:
+            import socket as _sock
+            with _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM) as s:
+                s.settimeout(1.0)
+                s.connect(LYRA_SOCK_PATH)
+                s.sendall(b"RAISE\n")
+        except Exception:
+            pass
+        return False
+    fd.seek(0)
+    fd.truncate()
+    fd.write(str(os.getpid()))
+    fd.flush()
+    _LYRA_LOCK_FD = fd
+    return True
 
 VAULT_DIR = Path.home() / ".cache/lyra/vault"
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
@@ -2594,15 +2597,8 @@ class MusicBackend(QObject):
 
 def main():
     app = QApplication(sys.argv)
-    if _try_focus_existing_lyra():
+    if not _acquire_single_instance_lock():
         return
-    app.setQuitOnLastWindowClosed(False)
-    _assets = Path(__file__).resolve().parent / "assets"
-    _app_icon = QIcon(str(_assets / "lyra.svg"))
-    _tray_icon = QIcon(str(_assets / "lyra-tray.svg"))
-    app.setWindowIcon(_app_icon)
-    app.setApplicationName("Lyra")
-    app.setDesktopFileName("lyra")
 
     theme = ThemeBridge()
     music = MusicBackend()
@@ -2624,27 +2620,45 @@ def main():
 
     def _toggle_window():
         wins = engine.rootObjects()
-        def _raise_lyra_window():
+        import socket as _lyra_sock, threading as _lyra_th
+        try:
+            os.unlink(LYRA_SOCK_PATH)
+        except FileNotFoundError:
+            pass
+        _lyra_srv = _lyra_sock.socket(_lyra_sock.AF_UNIX, _lyra_sock.SOCK_STREAM)
+        _lyra_srv.bind(LYRA_SOCK_PATH)
+        _lyra_srv.listen(4)
+        _lyra_srv.settimeout(0.5)
+        _lyra_stop = _lyra_th.Event()
+        def _lyra_raise_ui():
             for w in engine.rootObjects():
                 try:
-                    if w.property('visible') is False:
-                        w.setProperty('visible', True)
-                    if hasattr(w, 'showNormal'):
-                        w.showNormal()
-                    if hasattr(w, 'raise_'):
-                        w.raise_()
-                    if hasattr(w, 'requestActivate'):
-                        w.requestActivate()
+                    w.setProperty('visible', True)
+                    if hasattr(w, 'showNormal'): w.showNormal()
+                    if hasattr(w, 'raise_'): w.raise_()
+                    if hasattr(w, 'requestActivate'): w.requestActivate()
                 except Exception:
                     pass
-        _instance_server = _start_lyra_instance_server(_raise_lyra_window)
-        def _cleanup_instance_server():
-            try:
-                _instance_server.close()
-            except Exception:
-                pass
-            QLocalServer.removeServer(LYRA_SINGLE_INSTANCE_KEY)
-        app.aboutToQuit.connect(_cleanup_instance_server)
+        _lyra_raise_sig = QTimer()
+        def _lyra_srv_loop():
+            while not _lyra_stop.is_set():
+                try:
+                    conn, _ = _lyra_srv.accept()
+                    with conn:
+                        _ = conn.recv(64)
+                    QTimer.singleShot(0, _lyra_raise_ui)
+                except TimeoutError:
+                    continue
+                except Exception:
+                    break
+        _lyra_th.Thread(target=_lyra_srv_loop, daemon=True).start()
+        def _lyra_cleanup():
+            _lyra_stop.set()
+            try: _lyra_srv.close()
+            except Exception: pass
+            try: os.unlink(LYRA_SOCK_PATH)
+            except FileNotFoundError: pass
+        app.aboutToQuit.connect(_lyra_cleanup)
         if not wins:
             return
         w = wins[0]

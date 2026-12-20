@@ -1,0 +1,1102 @@
+from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor, QWebEngineProfile
+
+class AdBlocker(QWebEngineUrlRequestInterceptor):
+    BLOCKED = (
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "youtube.com/api/stats/ads",
+        "youtube.com/pagead/",
+        "youtube.com/ptracking",
+    )
+    def interceptRequest(self, info):
+        url = info.requestUrl().toString()
+        if any(b in url for b in self.BLOCKED):
+            info.block(True)
+
+import os; os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu-sandbox --disable-features=WebGPU"
+from PySide6.QtWidgets import QApplication
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtCore import QUrl
+import time
+import json
+import os
+import random
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QFileSystemWatcher, QObject, Property, Signal, Slot, QTimer
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+from ytmusicapi import YTMusic
+import yt_dlp
+
+VAULT_DIR = Path.home() / ".cache/lyra/vault"
+VAULT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+APP_DIR = Path(__file__).parent
+SCHEME_PATH = Path.home() / ".local/state/caelestia/scheme.json"
+AUTH_PATH = APP_DIR / "browser.json"
+CACHE_PATH = APP_DIR / "cache.json"
+MPV_SOCK = "/tmp/lyra-mpv.sock"
+CACHE_DIR = Path("/tmp/lyra_cache")
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+class ThemeBridge(QObject):
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self._data = {}
+        self._load()
+
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.setInterval(120)
+        self._debounce.timeout.connect(self._load)
+
+        self._watcher = QFileSystemWatcher(self)
+        if SCHEME_PATH.exists():
+            self._watcher.addPath(str(SCHEME_PATH))
+        self._watcher.addPath(str(SCHEME_PATH.parent))
+        self._watcher.fileChanged.connect(lambda _: self._debounce.start())
+        self._watcher.directoryChanged.connect(lambda _: self._debounce.start())
+
+    def _load(self):
+        try:
+            with open(SCHEME_PATH, "r", encoding="utf-8") as f:
+                self._data = json.load(f)
+        except Exception:
+            pass
+        if hasattr(self, "_watcher") and SCHEME_PATH.exists() and str(SCHEME_PATH) not in self._watcher.files():
+            self._watcher.addPath(str(SCHEME_PATH))
+        self.changed.emit()
+
+    @Property(str, notify=changed)
+    def mode(self):
+        return self._data.get("mode", "dark")
+
+    @Slot(str, str, result=str)
+    def col(self, name, fallback="#888888"):
+        val = self._data.get("colours", {}).get(name)
+        if not val:
+            return fallback
+        return val if str(val).startswith("#") else f"#{val}"
+
+
+class MusicBackend(QObject):
+    sectionsChanged = Signal()
+    tracksChanged = Signal()
+    playlistsChanged = Signal()
+    queueChanged = Signal()
+    statusChanged = Signal()
+    nowPlayingChanged = Signal()
+    positionChanged = Signal()
+    authChanged = Signal()
+    playlistOpened = Signal(str, str)
+    currentPlaylistChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self._yt = None
+        self._liked_ids = set()
+        self._current_pid = ""
+        self._current_ptitle = ""
+        self._saved_pids = set()
+        import os
+        prof_dir = os.path.expanduser("~/.local/share/lyra/webprofile")
+        os.makedirs(prof_dir, exist_ok=True)
+        self._web_profile = QWebEngineProfile("lyra_profile", self)
+        self._web_profile.setPersistentStoragePath(prof_dir)
+        self._web_profile.setCachePath(prof_dir)
+        self._web_profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        self._adblocker = AdBlocker()
+        self._web_profile.setUrlRequestInterceptor(self._adblocker)
+        from PySide6.QtWebEngineCore import QWebEnginePage
+        self._web_page = QWebEnginePage(self._web_profile, self)
+        self._web_player = QWebEngineView()
+        self._web_player.setPage(self._web_page)
+        self._web_player.setFixedSize(1, 1)
+        self._web_player.hide()
+        self._web_player.settings().setAttribute(
+            self._web_player.settings().WebAttribute.PlaybackRequiresUserGesture, False
+        )
+        self._url_cache = {}
+        self._play_seq = 0
+        self._ydl_opts = {
+            "format": "bestaudio[ext=m4a]/bestaudio/best",
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "extract_flat": False,
+            "source_address": "0.0.0.0",
+            "cachedir": False,
+        }
+        self._ydl = yt_dlp.YoutubeDL(self._ydl_opts)
+        self._downloading = set()
+        self._logged_in = False
+        self._sections = []
+        self._tracks = []
+        self._playlists = []
+        self._queue = []
+        self._queue_index = -1
+        self._status = "Ready"
+        self._is_playing = False
+        self._current = {"title": "No track selected", "artist": "Lyra", "videoId": "", "thumb": "", "liked": False}
+        self._mpv_proc = None
+        if False and hasattr(self, '_web_player'):
+            self._web_player.setUrl(QUrl('about:blank'))
+        self._ytdl_proc = None
+        self._volume = 85
+        self._position = 0.0
+        self._duration = 0.0
+        self._shuffle = False
+        self._repeat = False
+
+        self._load_cache()
+
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(400)
+        self._poll_timer.timeout.connect(self._poll_mpv)
+        self._poll_timer.start()
+
+        self._init_yt()
+
+    def _load_cache(self):
+        if not AUTH_PATH.exists():
+            return
+        if not CACHE_PATH.exists():
+            return
+        try:
+            with open(CACHE_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self._sections = data.get("sections", [])
+            self._playlists = data.get("playlists", [])
+            if self._sections:
+                self.sectionsChanged.emit()
+            if self._playlists:
+                self.playlistsChanged.emit()
+        except Exception:
+            pass
+
+    def _save_cache(self):
+        try:
+            with open(CACHE_PATH, "w", encoding="utf-8") as f:
+                json.dump({"sections": self._sections, "playlists": self._playlists}, f)
+        except Exception:
+            pass
+
+    def _init_yt(self):
+        def worker():
+            try:
+                if AUTH_PATH.exists():
+                    self._yt = YTMusic(str(AUTH_PATH))
+                    self._logged_in = True
+                    self.authChanged.emit()
+                    self._set_status("Connected")
+                    self.sync_liked_ids()
+                    self.load_home()
+                    self.load_playlists()
+                else:
+                    self._logged_in = False
+                    self.authChanged.emit()
+                    self._set_status("Signed out")
+            except Exception as e:
+                self._logged_in = False
+                self.authChanged.emit()
+                self._set_status(f"Connection error: {e}")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def open_login(self):
+        def worker():
+            self._set_status("Waiting for sign in...")
+            subprocess.run([sys.executable, str(APP_DIR / "login_window.py")])
+            self._init_yt()
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def logout(self):
+        for fpath in (AUTH_PATH, CACHE_PATH):
+            if fpath.exists():
+                try:
+                    fpath.unlink()
+                except Exception:
+                    pass
+        self._yt = None
+        self._liked_ids = set()
+        self._current_pid = ""
+        self._current_ptitle = ""
+        self._saved_pids = set()
+        if False and hasattr(self, "_web_player"):
+            self._web_player.setUrl(QUrl("about:blank"))
+        if hasattr(self, "_web_profile"):
+            self._web_profile.cookieStore().deleteAllCookies()
+        self._url_cache = {}
+        self._downloading = set()
+        self._logged_in = False
+        self._playlists = []
+        self._sections = []
+        self._tracks = []
+        self._queue = []
+        self._queue_index = -1
+        self._now_playing = {}
+        self._position = 0.0
+        self._duration = 0.0
+        self._is_playing = False
+        self.playlistsChanged.emit()
+        self.sectionsChanged.emit()
+        self.tracksChanged.emit()
+        self.queueChanged.emit()
+        self.nowPlayingChanged.emit()
+        self.positionChanged.emit()
+        self.currentPlaylistChanged.emit()
+        self.authChanged.emit()
+        self._tracks = []
+        self.playlistsChanged.emit()
+        self.tracksChanged.emit()
+        self.authChanged.emit()
+        self._set_status("Signed out")
+
+    def _set_status(self, msg):
+        self._status = msg
+        self.statusChanged.emit()
+
+    @Property(bool, notify=authChanged)
+    def loggedIn(self):
+        return self._logged_in
+
+    @Property(str, notify=statusChanged)
+    def status(self):
+        return self._status
+
+    @Property("QVariantList", notify=sectionsChanged)
+    def sections(self):
+        return self._sections
+
+    @Property("QVariantList", notify=tracksChanged)
+    def tracks(self):
+        return self._tracks
+
+    @Property("QVariantList", notify=playlistsChanged)
+    def playlists(self):
+        return self._playlists
+
+    @Property("QVariantList", notify=queueChanged)
+    def queue(self):
+        return self._queue
+
+    @Property(int, notify=queueChanged)
+    def queueIndex(self):
+        return self._queue_index
+
+    @Property("QVariantMap", notify=nowPlayingChanged)
+    def currentTrack(self):
+        return self._current
+
+    @Property(bool, notify=nowPlayingChanged)
+    def isPlaying(self):
+        return self._is_playing
+
+    @Property(float, notify=positionChanged)
+    def position(self):
+        return self._position
+
+    @Property(float, notify=positionChanged)
+    def duration(self):
+        return self._duration
+
+    @Property(int, notify=positionChanged)
+    def volume(self):
+        return self._volume
+
+    @Property(bool, notify=nowPlayingChanged)
+    def shuffle(self):
+        return self._shuffle
+
+    @Property(bool, notify=nowPlayingChanged)
+    def repeat(self):
+        return self._repeat
+
+    def _fmt_item(self, item):
+        vid = item.get("videoId")
+        pid = item.get("playlistId")
+        if not vid and not pid:
+            return None
+        title = item.get("title", "Unknown")
+        artists = item.get("artists", [])
+        artist_str = ", ".join(a.get("name", "") for a in artists if a.get("name"))
+        if not artist_str:
+            artist_str = item.get("description", "") or "YouTube Music"
+        thumbs = item.get("thumbnails", [])
+        thumb = thumbs[-1]["url"] if thumbs else ""
+        return {
+            "title": title,
+            "artist": artist_str,
+            "videoId": vid or "",
+            "playlistId": pid or "",
+            "thumb": thumb,
+            "duration": item.get("duration", ""),
+        }
+
+    @Slot()
+    def load_home(self):
+        if not self._yt:
+            return
+        def worker():
+            self._set_status("Refreshing...")
+            try:
+                parsed = []
+                # En üste gerçek "Quick picks" (dinlenen son single şarkılar) ekle
+                try:
+                    hist = self._yt.get_history()
+                    seen = set()
+                    quick_items = []
+                    for h in hist:
+                        f = self._fmt_item(h)
+                        if f and f["videoId"] and f["videoId"] not in seen:
+                            seen.add(f["videoId"])
+                            quick_items.append(f)
+                        if len(quick_items) >= 20:
+                            break
+                    if quick_items:
+                        parsed.append({"title": "Quick picks", "items": quick_items})
+                except Exception as he:
+                    print("History error:", he)
+
+                raw_sections = self._yt.get_home(limit=10)
+                for sec in raw_sections:
+                    sec_title = sec.get("title", "Recommended")
+                    items = []
+                    for c in sec.get("contents", []):
+                        f = self._fmt_item(c)
+                        if f:
+                            items.append(f)
+                    if items:
+                        parsed.append({"title": sec_title, "items": items})
+                self._sections = parsed
+                self.sectionsChanged.emit()
+                self._save_cache()
+                self._set_status("Connected")
+            except Exception as e:
+                self._set_status(f"Error: {e}")
+        threading.Thread(target=worker, daemon=True).start()
+
+
+    def sync_liked_ids(self):
+        if not self._yt:
+            return
+        def worker():
+            try:
+                data = self._yt.get_liked_songs(limit=300)
+                ids = {t.get("videoId") for t in data.get("tracks", []) if t.get("videoId")}
+                if ids:
+                    self._liked_ids = ids
+                    # Şu an çalan şarkı beğeniliyse kalbi hemen güncelle
+                    cur_vid = self._current.get("videoId")
+                    if cur_vid and cur_vid in self._liked_ids and not self._current.get("liked"):
+                        self._current["liked"] = True
+                        self.nowPlayingChanged.emit()
+            except Exception as e:
+                print("Liked sync error:", e)
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def load_liked(self):
+        if not self._yt:
+            self._set_status("Sign in required (Settings)")
+            return
+        def worker():
+            self._set_status("Loading liked music...")
+            try:
+                try:
+                    data = self._yt.get_liked_songs(limit=60)
+                    items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
+                except Exception:
+                    data = self._yt.get_watch_playlist(playlistId="LM", limit=60)
+                    items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
+                self._tracks = items
+                self.tracksChanged.emit()
+                self._set_status("Connected")
+            except Exception:
+                self._set_status("Sign in required (Settings)")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def load_playlists(self):
+        if not self._yt:
+            return
+        def worker():
+            try:
+                pls = self._yt.get_library_playlists(limit=40)
+                out = []
+                for p in pls:
+                    pid = p.get("playlistId")
+                    if not pid:
+                        continue
+                    thumbs = p.get("thumbnails", [])
+                    out.append({
+                        "title": p.get("title", "Playlist"),
+                        "playlistId": pid,
+                        "count": str(p.get("count", "")),
+                        "thumb": thumbs[-1]["url"] if thumbs else ""
+                    })
+                if out:
+                    self._playlists = out
+                    self._saved_pids = {p["playlistId"].removeprefix("VL") for p in out}
+                    self.currentPlaylistChanged.emit()
+                    self.playlistsChanged.emit()
+                    self._save_cache()
+            except Exception as e:
+                print("Playlist error:", e)
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Property(str, notify=currentPlaylistChanged)
+    def currentPlaylistId(self):
+        return self._current_pid
+
+    @Property(bool, notify=currentPlaylistChanged)
+    def isCurrentPlaylistSaved(self):
+        return bool(self._current_pid and self._current_pid.removeprefix("VL") in self._saved_pids)
+
+    @Slot()
+    def toggle_save_playlist(self):
+        if not self._yt or not self._current_pid:
+            return
+        clean_id = self._current_pid.removeprefix("VL")
+        is_saved = clean_id in self._saved_pids
+        if is_saved:
+            self._saved_pids.discard(clean_id)
+        else:
+            self._saved_pids.add(clean_id)
+        self.currentPlaylistChanged.emit()
+        def worker():
+            try:
+                self._yt.rate_playlist(clean_id, "INDIFFERENT" if is_saved else "LIKE")
+                self.load_playlists()
+            except Exception as e:
+                print("Save playlist error:", e)
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(str)
+    @Slot(str, str)
+    def open_playlist(self, playlist_id, fallback_title="Playlist"):
+        if not self._yt or not playlist_id:
+            return
+        def worker():
+            self._tracks = []
+            self.tracksChanged.emit()
+            self._set_status("Opening playlist...")
+            clean_id = playlist_id.removeprefix("VL")
+            self._current_pid = clean_id
+            items = []
+            real_title = fallback_title or "Playlist"
+            try:
+                data = self._yt.get_playlist(clean_id, limit=100)
+                if data.get("title"):
+                    real_title = data["title"]
+                items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
+            except Exception:
+                pass
+            if not items:
+                try:
+                    data = self._yt.get_watch_playlist(playlistId=clean_id, limit=60)
+                    items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
+                except Exception:
+                    pass
+            if not items:
+                try:
+                    data = self._yt.get_playlist(playlist_id, limit=100)
+                    if data.get("title"):
+                        real_title = data["title"]
+                    items = [f for t in data.get("tracks", []) if (f := self._fmt_item(t))]
+                except Exception:
+                    pass
+            self._current_ptitle = real_title
+            self._tracks = items
+            self.tracksChanged.emit()
+            self.currentPlaylistChanged.emit()
+            self.playlistOpened.emit(clean_id, real_title)
+            self._set_status("Connected" if items else "Empty playlist")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(str)
+    def search(self, query):
+        q = query.strip()
+        if not self._yt or not q:
+            return
+        def worker():
+            self._set_status(f"Searching: {q}")
+            try:
+                res = self._yt.search(q, filter="songs", limit=30)
+                items = [f for t in res if (f := self._fmt_item(t))]
+                self._tracks = items
+                self.tracksChanged.emit()
+                self._set_status("Connected")
+            except Exception as e:
+                self._set_status(f"Error: {e}")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot("QVariantList", int)
+    def play_list_item(self, items, idx):
+        if not items or idx < 0 or idx >= len(items):
+            return
+        valid = [i for i in items if i.get("videoId")]
+        target = items[idx]
+        if not target.get("videoId") and target.get("playlistId"):
+            self.open_playlist(target["playlistId"], target.get("title", "Playlist"))
+            return
+        self._queue = valid
+        try:
+            self._queue_index = next(i for i, x in enumerate(valid) if x["videoId"] == target["videoId"])
+        except StopIteration:
+            self._queue_index = 0
+        self.queueChanged.emit()
+        self._play_track(self._queue[self._queue_index])
+
+    @Slot(int)
+    def play_index(self, idx):
+        self.play_list_item(self._tracks, idx)
+
+    @Slot(int)
+    def play_queue_index(self, idx):
+        if 0 <= idx < len(self._queue):
+            self._queue_index = idx
+            self.queueChanged.emit()
+            self._play_track(self._queue[idx])
+
+    def _mpv_cmd(self, cmd):
+        if not os.path.exists(MPV_SOCK):
+            return None
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(0.15)
+            s.connect(MPV_SOCK)
+            s.sendall((json.dumps({"command": cmd}) + "\n").encode("utf-8"))
+            resp = s.recv(4096).decode("utf-8", errors="ignore")
+            s.close()
+            for line in resp.splitlines():
+                if line.strip():
+                    return json.loads(line)
+        except Exception:
+            return None
+        return None
+
+    def _on_web_time(self, res):
+        if res in (None, '', '[0,0,true]'):
+            self._web_player.page().runJavaScript("document.querySelector('.ytp-error-content-wrap-reason, .reason.yt-player-error-message-renderer')?.innerText || ''", lambda m: print('[YT-ERR]', m, flush=True) if m else None)
+        if not res:
+            return
+        try:
+            data = json.loads(res) if isinstance(res, str) else res
+            if not isinstance(data, list) or len(data) < 3:
+                return
+            cur, dur, paused = float(data[0] or 0), float(data[1] or 0), bool(data[2])
+            self._position = cur
+            if dur > 0:
+                self._duration = dur
+            self._is_playing = not paused
+            self.positionChanged.emit()
+            self.nowPlayingChanged.emit()
+        except Exception as err:
+            print(f"[LYRA-WEB-ERR] {err} | raw={res!r}", flush=True)
+
+    def _poll_mpv(self):
+        if False and hasattr(self, "_web_player"):
+            host = self._web_player.url().host()
+            if not host:
+                return
+            js = """
+            (function(){
+                const v = document.querySelector('video.html5-main-video') || document.querySelector('video');
+                if (!v) return null;
+                const ad = document.querySelector('#movie_player.ad-showing, .html5-video-player.ad-showing');
+                if (ad) {
+                    v.muted = true;
+                    v.playbackRate = 16.0;
+                    const skip = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
+                    if (skip) skip.click();
+                    else if (isFinite(v.duration) && v.duration > 0 && v.duration < 65) v.currentTime = v.duration - 0.1;
+                    return JSON.stringify([0, 0, false]);
+                }
+                if (v.playbackRate !== 1.0) v.playbackRate = 1.0;
+                if (v.muted) v.muted = false;
+                return JSON.stringify([Number(v.currentTime || 0), Number(isFinite(v.duration) ? v.duration : 0), Boolean(v.paused)]);
+            })();
+            """
+            self._web_player.page().runJavaScript(js, self._on_web_time)
+            return
+        if not self._mpv_proc:
+            return
+        if self._mpv_proc.poll() is not None:
+            self._mpv_proc = None
+            self._ytdl_proc = None
+            if self._position > 2:
+                self._on_track_end()
+            else:
+                self._is_playing = False
+                self.positionChanged.emit()
+            self.nowPlayingChanged.emit()
+            return
+        p = self._mpv_cmd(["get_property", "time-pos"])
+        d = self._mpv_cmd(["get_property", "duration"])
+        pa = self._mpv_cmd(["get_property", "pause"])
+        changed = False
+        if p and "data" in p and p["data"] is not None:
+            self._position = float(p["data"])
+            changed = True
+        if d and "data" in d and d["data"] is not None:
+            self._duration = float(d["data"])
+            changed = True
+        if pa and "data" in pa and pa["data"] is not None:
+            playing = not bool(pa["data"])
+            if playing != self._is_playing:
+                self._is_playing = playing
+                self.nowPlayingChanged.emit()
+        if changed:
+            self.positionChanged.emit()
+
+    def _on_track_end(self):
+        if self._repeat and self._current.get("videoId"):
+            self._play_track(self._current)
+        elif self._shuffle and len(self._queue) > 1:
+            self._queue_index = random.randint(0, len(self._queue) - 1)
+            self.queueChanged.emit()
+            self._play_track(self._queue[self._queue_index])
+        else:
+            self.next_track()
+
+
+    def _resolve_audio_url(self, vid):
+        if vid in self._url_cache:
+            return self._url_cache[vid]
+        t0 = time.time()
+        info = self._ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+        url = info["url"]
+        hdrs = info.get("http_headers", {})
+        val = (url, hdrs)
+        self._url_cache[vid] = val
+        print(f"[LYRA] URL hazir ({time.time()-t0:.2f}s): {vid}", flush=True)
+        return val
+
+    def _prefetch_next(self):
+        if self._queue and self._queue_index + 1 < len(self._queue):
+            next_vid = self._queue[self._queue_index + 1].get("videoId")
+            if next_vid and next_vid not in self._url_cache:
+                def worker():
+                    try:
+                        self._resolve_audio_url(next_vid)
+                    except Exception:
+                        pass
+                threading.Thread(target=worker, daemon=True).start()
+
+
+    def _get_cached_file(self, vid):
+        for p in CACHE_DIR.glob(f"{vid}.*"):
+            if p.suffix != ".part" and p.stat().st_size > 10000:
+                return str(p)
+        return None
+
+    def _download_to_cache(self, vid):
+        existing = self._get_cached_file(vid)
+        if existing:
+            return existing
+        if vid in self._downloading:
+            while vid in self._downloading:
+                time.sleep(0.15)
+            return self._get_cached_file(vid)
+        self._downloading.add(vid)
+        try:
+            out_tmpl = str(CACHE_DIR / f"{vid}.%(ext)s")
+            t0 = time.time()
+            print(f"[LYRA] Indiriliyor: {vid}...", flush=True)
+            res = subprocess.run(
+                [
+                    "yt-dlp",
+                    "-f", "bestaudio[ext=m4a]/bestaudio/best",
+                    "--http-chunk-size", "10M",
+                    "--no-playlist",
+                    "--force-ipv4",
+                    "--no-check-certificates",
+                    "--concurrent-fragments", "8",
+                    "-N", "8",
+                    "-o", out_tmpl,
+                    f"https://www.youtube.com/watch?v={vid}",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            dt = time.time() - t0
+            if res.returncode != 0:
+                print(f"[LYRA] HATA ({dt:.1f}s): {res.stderr.strip()[-300:]}", flush=True)
+            else:
+                print(f"[LYRA] Tamamlandi ({dt:.1f}s): {vid}", flush=True)
+            return self._get_cached_file(vid)
+        except Exception:
+            return None
+        finally:
+            self._downloading.discard(vid)
+
+    def _prefetch_next_cache(self):
+        if self._queue and self._queue_index + 1 < len(self._queue):
+            next_vid = self._queue[self._queue_index + 1].get("videoId")
+            if next_vid and not self._get_cached_file(next_vid) and next_vid not in self._downloading:
+                threading.Thread(target=self._download_to_cache, args=(next_vid,), daemon=True).start()
+
+    def _play_track(self, track):
+        self._current = dict(track)
+        self._current["liked"] = bool(track.get("videoId") in self._liked_ids)
+        self._is_playing = True
+        self._position = 0.0
+        self._duration = 0.0
+        self.nowPlayingChanged.emit()
+        self.positionChanged.emit()
+        vid = track["videoId"]
+        self.stop_process()
+        self._position = 0.0
+        self._duration = 0.0
+        self._is_playing = True
+        self.nowPlayingChanged.emit()
+        self._play_seq += 1
+        seq = self._play_seq
+
+        self._play_seq = getattr(self, "_play_seq", 0) + 1
+        seq = self._play_seq
+
+        for attr in ("_ytdl_proc", "_mpv_proc", "_vault_proc"):
+            proc = getattr(self, attr, None)
+            if proc and proc.poll() is None:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+        vault_file = VAULT_DIR / f"{vid}.webm"
+        vault_part = VAULT_DIR / f"{vid}.part"
+
+        def _mpv_cmd(target, headers=None, is_pipe=False):
+            cmd = [
+                "mpv",
+                "--no-video",
+                "--no-ytdl",
+                "--cache=yes",
+                "--cache-secs=0.2",
+                "--cache-pause=no",
+                "--demuxer-readahead-secs=5",
+                "--demuxer-max-bytes=20M",
+                "--demuxer-lavf-probesize=65536",
+                "--demuxer-lavf-analyzeduration=1.5",
+                "--demuxer-lavf-o=fflags=+nobuffer",
+                f"--volume={self._volume}",
+                f"--input-ipc-server={MPV_SOCK}",
+                "--loop-file=" + ("inf" if self._repeat else "no"),
+            ]
+            if isinstance(headers, dict):
+                ua = headers.get("User-Agent", "")
+                if ua:
+                    cmd.append(f"--user-agent={ua}")
+                fields = [
+                    f"{k}: {v}"
+                    for k, v in headers.items()
+                    if k.lower() != "user-agent"
+                ]
+                if fields:
+                    cmd.append(f"--http-header-fields={','.join(fields)}")
+            cmd.append("-" if is_pipe else target)
+            return cmd
+
+        def _start_pipe_and_vault():
+            print(f"[LYRA] Pipe+Vault baslatiliyor: {vid}", flush=True)
+            log_path = Path("/tmp/lyra_pipe.log")
+            log_f = open(log_path, "ab")
+            yt = subprocess.Popen(
+                [
+                    "/usr/bin/yt-dlp",
+                    "--cache-dir", str(Path.home() / ".cache/lyra/yt-dlp"),
+                    
+                    "--extractor-args", "youtube:player_client=default",
+                    "-f", "bestaudio[ext=m4a]/bestaudio/best",
+                    "--http-chunk-size", "10M",
+                    "--no-playlist",
+                    "--force-ipv4",
+                    "--no-warnings",
+                    "-o", "-",
+                    f"https://www.youtube.com/watch?v={vid}",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=log_f,
+            )
+            self._ytdl_proc = yt
+            self._vault_proc = None
+
+            mpv = subprocess.Popen(
+                _mpv_cmd("-", is_pipe=True),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self._mpv_proc = mpv
+
+            def _tee_pipe():
+                ok_vault = True
+                vf = None
+                try:
+                    vf = open(vault_part, "wb")
+                except Exception:
+                    ok_vault = False
+                try:
+                    while True:
+                        chunk = yt.stdout.read(65536)
+                        if not chunk:
+                            break
+                        if ok_vault and vf is not None:
+                            try:
+                                vf.write(chunk)
+                            except Exception:
+                                ok_vault = False
+                        try:
+                            mpv.stdin.write(chunk)
+                            mpv.stdin.flush()
+                        except BrokenPipeError:
+                            # Kullanici sarkiyi gecerse indirmeyi kesmeden sadece vault a yazmaya devam et
+                            break
+                finally:
+                    try:
+                        if mpv.stdin:
+                            mpv.stdin.close()
+                    except Exception:
+                        pass
+                    if vf is not None:
+                        try:
+                            vf.close()
+                        except Exception:
+                            pass
+                    try:
+                        yt.stdout.close()
+                    except Exception:
+                        pass
+
+            import threading
+            tee_t = threading.Thread(target=_tee_pipe, daemon=True)
+            tee_t.start()
+
+            def _finalize():
+                rc_mpv = mpv.wait()
+                tee_t.join(timeout=10)
+                if vault_part.exists() and vault_part.stat().st_size > 100_000:
+                    try:
+                        vault_part.replace(vault_file)
+                    except Exception:
+                        pass
+                else:
+                    vault_part.unlink(missing_ok=True)
+
+            threading.Thread(target=_finalize, daemon=True).start()
+
+        if vault_file.exists() and vault_file.stat().st_size > 100_000:
+            print(f"[LYRA] Vault hit (0.0s): {vid}", flush=True)
+            self._mpv_proc = subprocess.Popen(
+                _mpv_cmd(str(vault_file)),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return
+
+        def _worker():
+            try:
+                ydl_opts = {
+                    "format": "bestaudio[ext=m4a]/bestaudio/best",
+                    "quiet": True,
+                    "no_warnings": True,
+                    "noplaylist": True,
+                    "source_address": "0.0.0.0",
+                    "cachedir": str(Path.home() / ".cache/lyra/yt-dlp"),
+                    "_cookiefile_disabled": "/home/elen/.cache/lyra/cookies.txt",
+                    "extractor_args": {
+                        "youtube": {
+                            "player_client": ["web_safari", "default"],
+                        }
+                    },
+                }
+                ydl = None
+                if ydl is None:
+                    ydl = yt_dlp.YoutubeDL(ydl_opts)
+                    self._ydl = ydl
+                info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+                if seq != self._play_seq or self._current.get("videoId") != vid:
+                    return
+                url = info.get("url")
+                hdrs = info.get("http_headers", {})
+                _start_pipe_and_vault()
+                return
+                mpv = subprocess.Popen(
+                    _mpv_cmd(url, headers=hdrs),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                )
+                self._mpv_proc = mpv
+                err = (mpv.stderr.read() or b"").decode("utf-8", errors="ignore")
+                rc = mpv.wait()
+                if seq != self._play_seq or self._current.get("videoId") != vid:
+                    return
+                if rc != 0 and ("403" in err or "Forbidden" in err or not err.strip()):
+                    print(f"[LYRA] 403/hata, pipe+vault fallback: {vid}", flush=True)
+                    _start_pipe_and_vault()
+            except Exception as exc:
+                if seq == self._play_seq:
+                    print(f"[LYRA] Resolver hata ({exc}), pipe+vault fallback", flush=True)
+                    _start_pipe_and_vault()
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    @Slot(float)
+    def seek_ratio(self, ratio):
+        if False and hasattr(self, "_web_player"):
+            host = self._web_player.url().host()
+            if not host:
+                return
+            r = max(0.0, min(1.0, float(ratio)))
+            if self._duration > 0:
+                pos = r * self._duration
+                self._position = pos
+                self._web_player.page().runJavaScript(f"(function(){{const v=document.querySelector('video'); if(v && isFinite(v.duration)){{v.currentTime={pos};}}}})();")
+            else:
+                self._web_player.page().runJavaScript(f"(function(){{const v=document.querySelector('video'); if(v && isFinite(v.duration)){{v.currentTime={r}*v.duration;}}}})();")
+            self.nowPlayingChanged.emit()
+            return
+        if self._duration > 0:
+            target = max(0.0, min(1.0, ratio)) * self._duration
+            self._mpv_cmd(["seek", target, "absolute"])
+            self._position = target
+            self.positionChanged.emit()
+
+    @Slot(int)
+    def set_volume(self, vol):
+        self._volume = int(vol)
+        if False and hasattr(self, "_web_player"):
+            host = self._web_player.url().host()
+            if not host:
+                return
+            self._web_player.page().runJavaScript(f"(function(){{const v=document.querySelector('video'); if(v){{v.volume={max(0.0, min(1.0, float(vol)/100.0))};}}}})();")
+        self._volume = max(0, min(100, vol))
+        self._mpv_cmd(["set_property", "volume", self._volume])
+        self.positionChanged.emit()
+
+    @Slot()
+    def toggle_shuffle(self):
+        self._shuffle = not self._shuffle
+        self.nowPlayingChanged.emit()
+
+    @Slot()
+    def toggle_repeat(self):
+        self._repeat = not self._repeat
+        self._mpv_cmd(["set_property", "loop-file", "inf" if self._repeat else "no"])
+        self.nowPlayingChanged.emit()
+
+    @Slot()
+    def toggle_like(self):
+        vid = self._current.get("videoId")
+        if not self._yt or not vid:
+            return
+        new_state = not bool(self._current.get("liked", False))
+        self._current["liked"] = new_state
+        if new_state:
+            self._liked_ids.add(vid)
+        else:
+            self._liked_ids.discard(vid)
+        self.nowPlayingChanged.emit()
+        def worker():
+            try:
+                self._yt.rate_song(vid, "LIKE" if new_state else "INDIFFERENT")
+            except Exception as e:
+                print("Like error:", e)
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot()
+    def next_track(self):
+        if not self._queue:
+            return
+        if self._repeat and self._current.get("videoId"):
+            self.seek_ratio(0.0)
+            return
+        if self._shuffle and len(self._queue) > 1:
+            choices = [i for i in range(len(self._queue)) if i != self._queue_index]
+            self._queue_index = random.choice(choices)
+            self.queueChanged.emit()
+            self._play_track(self._queue[self._queue_index])
+            return
+        if self._queue_index + 1 < len(self._queue):
+            self._queue_index += 1
+            self.queueChanged.emit()
+            self._play_track(self._queue[self._queue_index])
+
+    @Slot()
+    def prev_track(self):
+        if self._position > 4:
+            self.seek_ratio(0.0)
+            return
+        if self._queue and self._queue_index - 1 >= 0:
+            self._queue_index -= 1
+            self.queueChanged.emit()
+            self._play_track(self._queue[self._queue_index])
+
+    @Slot()
+    def stop_process(self):
+        if self._mpv_proc and self._mpv_proc.poll() is None:
+            self._mpv_proc.terminate()
+            try:
+                self._mpv_proc.wait(timeout=1.5)
+            except Exception:
+                self._mpv_proc.kill()
+        self._mpv_proc = None
+        self._ytdl_proc = None
+
+    @Slot()
+    def toggle_play(self):
+        if False and hasattr(self, "_web_player"):
+            host = self._web_player.url().host()
+            if not host:
+                return
+            self._web_player.page().runJavaScript("(function(){const v=document.querySelector('video'); if(v){v.paused?v.play():v.pause();}})();")
+            self._is_playing = not self._is_playing
+            self.nowPlayingChanged.emit()
+            return
+        if not self._mpv_proc:
+            if self._current.get("videoId"):
+                self._play_track(self._current)
+            return
+        self._mpv_cmd(["cycle", "pause"])
+        self._is_playing = not self._is_playing
+        self.nowPlayingChanged.emit()
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("Lyra")
+    app.setDesktopFileName("lyra")
+
+    theme = ThemeBridge()
+    music = MusicBackend()
+    app.aboutToQuit.connect(music.stop_process)
+
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("theme", theme)
+    engine.rootContext().setContextProperty("music", music)
+
+    qml_file = APP_DIR / "ui" / "Main.qml"
+    engine.load(str(qml_file))
+
+    if not engine.rootObjects():
+        sys.exit(-1)
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

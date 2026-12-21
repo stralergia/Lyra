@@ -968,6 +968,7 @@ def try_start_mpris(backend):
         obj = LyraMpris()
         def _emit_meta():
             try:
+                backend._mpris_last_len = -1
                 props = obj.GetAll(LyraMpris.PLAYER_IFACE)
                 obj.PropertiesChanged(LyraMpris.PLAYER_IFACE, props, [])
             except Exception:

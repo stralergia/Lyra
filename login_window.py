@@ -10,7 +10,9 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
 
 APP_DIR = Path(__file__).parent
-AUTH_PATH = APP_DIR / "browser.json"
+DATA_DIR = Path.home() / ".local/share/lyra"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+AUTH_PATH = DATA_DIR / "browser.json"
 
 
 class LoginWindow(QMainWindow):

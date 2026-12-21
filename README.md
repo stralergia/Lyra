@@ -31,7 +31,7 @@ git clone https://github.com/stralergia/Lyra.git
 cd Lyra
 ./install.sh
 ```
-- **Footprint:** ~34 MB on disk (~6 MB .git; ~26 MB after pruning pip).
+- **Footprint:** ~34 MB on disk.
 
 ### Updating
 

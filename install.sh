@@ -17,17 +17,22 @@ fi
 command -v python3 >/dev/null 2>&1 || { echo "Error: python3 is required."; exit 1; }
 command -v mpv >/dev/null 2>&1 || echo "Warning: 'mpv' not found in PATH. Install it for audio playback."
 
-# Create venv if it doesn't exist
+# Create venv inheriting system site-packages (reuses system PySide6, gi, dbus if present)
 if [[ ! -d "$APP_DIR/.venv" ]]; then
     echo "Creating virtual environment in $APP_DIR/.venv ..."
-    python3 -m venv "$APP_DIR/.venv"
+    python3 -m venv --system-site-packages "$APP_DIR/.venv"
 fi
 
 # Install dependencies if requirements.txt exists
 if [[ -f "$APP_DIR/requirements.txt" ]]; then
     echo "Installing Python dependencies..."
     "$APP_DIR/.venv/bin/pip" install --upgrade pip -q
-    "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+    if "$APP_DIR/.venv/bin/python" -c "import PySide6.QtCore, PySide6.QtQml, PySide6.QtQuick" >/dev/null 2>&1; then
+        echo "System PySide6 found; skipping PySide6-Essentials download."
+        grep -viE '^PySide6' "$APP_DIR/requirements.txt" | "$APP_DIR/.venv/bin/pip" install -r /dev/stdin
+    else
+        "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+    fi
 fi
 
 # Use system Node.js instead of the 202 MB nodejs-wheel-binaries package if available

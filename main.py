@@ -1252,6 +1252,14 @@ class MusicBackend(QObject):
                 except Exception:
                     pass
 
+        for dpath in (
+            Path.home() / ".cache/lyra/json",
+            Path.home() / ".cache/lyra/thumbs",
+            Path.home() / ".cache/lyra/vault",
+        ):
+            if dpath.exists():
+                shutil.rmtree(dpath, ignore_errors=True)
+
         self._current_pid = ""
         self._current_ptitle = ""
         self._saved_pids = set()

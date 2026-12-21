@@ -1657,7 +1657,7 @@ ApplicationWindow {
                                         }
 
                                         Text {
-                                            text: "1.0.0"
+                                            text: "1.0.1"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }

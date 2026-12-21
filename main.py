@@ -29,6 +29,7 @@ import random
 import socket
 import subprocess
 import sys
+import tempfile
 import signal
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 import threading
@@ -44,7 +45,7 @@ _LYRA_LOCK_FD = None
 
 def _acquire_lyra_lock() -> bool:
     global _LYRA_LOCK_FD
-    fd = open("/tmp/lyra-instance.lock", "a+", encoding="utf-8")
+    fd = open(os.path.join(tempfile.gettempdir(), "lyra-instance.lock"), "a+", encoding="utf-8")
     try:
         _fcntl.flock(fd.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
     except BlockingIOError:
@@ -69,8 +70,8 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 AUTH_PATH = DATA_DIR / "browser.json"
 CACHE_PATH = CACHE_DIR / "cache.json"
-MPV_SOCK = "/tmp/lyra-mpv.sock"
-CACHE_DIR = Path("/tmp/lyra_cache")
+MPV_SOCK = r"\\.\pipe\lyra-mpv" if sys.platform == "win32" else os.path.join(tempfile.gettempdir(), "lyra-mpv.sock")
+CACHE_DIR = Path(tempfile.gettempdir()) / "lyra_cache"
 
 # --- Lyra mpv dbus isolation start ---
 import shutil as _shutil
@@ -2138,7 +2139,7 @@ class MusicBackend(QObject):
             except Exception as e:
                 print(f"[LYRA] pytubefix hata: {e}", flush=True)
             print(f"[LYRA] Pipe+Vault fallback: {vid}", flush=True)
-            log_path = Path("/tmp/lyra_pipe.log")
+            log_path = Path(tempfile.gettempdir()) / "lyra_pipe.log"
             log_f = open(log_path, "ab")
             _stop_all_mpv(locals().get("mpv"))
             yt = subprocess.Popen(

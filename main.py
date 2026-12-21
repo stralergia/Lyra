@@ -2320,7 +2320,7 @@ class MusicBackend(QObject):
             self._position = target
             self.positionChanged.emit()
 
-    @Property(int, notify=positionChanged)
+    @Property(float, notify=positionChanged)
     def zoom(self):
         return self._zoom
 

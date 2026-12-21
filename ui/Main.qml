@@ -28,7 +28,12 @@ ApplicationWindow {
 
     property string activeTab: "Home"
     readonly property string appDir: Qt.resolvedUrl("..").toString().replace("file://", "")
-    property real uiScale: (typeof music !== "undefined" && music.zoom) ? music.zoom : 1.0
+    property real uiScale: 1.0
+    Component.onCompleted: {
+        if (typeof music !== "undefined" && music.zoom) {
+            win.uiScale = music.zoom
+        }
+    }
     readonly property var zoomSteps: [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]
 
     function setZoom(val) {

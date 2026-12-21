@@ -40,12 +40,18 @@ from PySide6.QtGui import QGuiApplication, QIcon, QAction
 from PySide6.QtQml import QQmlApplicationEngine
 from ytmusicapi import YTMusic
 
-import fcntl as _fcntl
+try:
+    import fcntl as _fcntl
+except ImportError:
+    _fcntl = None
 _LYRA_LOCK_FD = None
 
 def _acquire_lyra_lock() -> bool:
     global _LYRA_LOCK_FD
     fd = open(os.path.join(tempfile.gettempdir(), "lyra-instance.lock"), "a+", encoding="utf-8")
+    if sys.platform == "win32":
+        _LYRA_LOCK_FD = fd
+        return True
     try:
         _fcntl.flock(fd.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
     except BlockingIOError:

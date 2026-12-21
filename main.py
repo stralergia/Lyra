@@ -1852,13 +1852,24 @@ class MusicBackend(QObject):
             self._play_track(self._queue[idx])
 
     def _mpv_cmd(self, cmd):
+        payload = (json.dumps({"command": cmd}) + "\n").encode("utf-8")
+        if sys.platform == "win32":
+            try:
+                with open(MPV_SOCK, "r+b", buffering=0) as f:
+                    f.write(payload)
+                    line = f.readline().decode("utf-8", errors="ignore").strip()
+                    if line:
+                        return json.loads(line)
+            except Exception:
+                return None
+            return None
         if not os.path.exists(MPV_SOCK):
             return None
         try:
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             s.settimeout(0.15)
             s.connect(MPV_SOCK)
-            s.sendall((json.dumps({"command": cmd}) + "\n").encode("utf-8"))
+            s.sendall(payload)
             resp = s.recv(4096).decode("utf-8", errors="ignore")
             s.close()
             for line in resp.splitlines():
@@ -2628,6 +2639,7 @@ def main():
 
     def _toggle_window():
         wins = engine.rootObjects()
+
         if not wins:
             return
         w = wins[0]

@@ -23,6 +23,7 @@ ApplicationWindow {
     height: 780
     minimumWidth: 880
     minimumHeight: 580
+    flags: Qt.platform.os === "windows" ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
     title: "Lyra"
     color: win.cBg
 
@@ -233,8 +234,88 @@ ApplicationWindow {
 
         ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 12
+        anchors.margins: win.visibility === Window.Maximized ? 6 : 12
+        spacing: 8
+
+        Item {
+            visible: Qt.platform.os === "windows"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 10
+                color: win.cSurface
+                border.width: 1
+                border.color: Qt.rgba(win._liveAccent.r, win._liveAccent.g, win._liveAccent.b, 0.18)
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 6
+                spacing: 6
+
+                Rectangle {
+                    width: 7; height: 7; radius: 4
+                    color: win._liveAccent
+                }
+                Text {
+                    text: "Lyra"
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: win.cOnSurface
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    width: 34; height: 22; radius: 6
+                    color: minMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                    Rectangle { anchors.centerIn: parent; width: 10; height: 1.5; color: win.cOnSurface }
+                    MouseArea { id: minMa; anchors.fill: parent; hoverEnabled: true; onClicked: win.showMinimized() }
+                }
+                Rectangle {
+                    width: 34; height: 22; radius: 6
+                    color: maxMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                    Item {
+                        anchors.centerIn: parent; width: 10; height: 10
+                        Rectangle {
+                            visible: win.visibility !== Window.Maximized
+                            anchors.fill: parent; color: "transparent"; border.width: 1.4; border.color: win.cOnSurface
+                        }
+                        Rectangle {
+                            visible: win.visibility === Window.Maximized
+                            width: 7; height: 7; x: 2.5; y: 0.5; color: "transparent"; border.width: 1.2; border.color: win.cOnSurface
+                        }
+                        Rectangle {
+                            visible: win.visibility === Window.Maximized
+                            width: 7; height: 7; x: 0.5; y: 2.5; color: win.cSurface; border.width: 1.2; border.color: win.cOnSurface
+                        }
+                    }
+                    MouseArea { id: maxMa; anchors.fill: parent; hoverEnabled: true; onClicked: win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized() }
+                }
+                Rectangle {
+                    width: 34; height: 22; radius: 6
+                    color: closeMa.containsMouse ? "#e81123" : "transparent"
+                    Item {
+                        anchors.centerIn: parent; width: 10; height: 10
+                        property color ic: closeMa.containsMouse ? "#ffffff" : win.cOnSurface
+                        Rectangle { anchors.centerIn: parent; width: 12; height: 1.5; rotation: 45; color: parent.ic }
+                        Rectangle { anchors.centerIn: parent; width: 12; height: 1.5; rotation: -45; color: parent.ic }
+                    }
+                    MouseArea { id: closeMa; anchors.fill: parent; hoverEnabled: true; onClicked: win.close() }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                anchors.rightMargin: 116
+                z: -1
+                onDoubleClicked: win.visibility === Window.Maximized ? win.showNormal() : win.showMaximized()
+                DragHandler { target: null; onActiveChanged: if (active) win.startSystemMove() }
+            }
+        }
 
         RowLayout {
             Layout.fillWidth: true

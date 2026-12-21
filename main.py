@@ -63,8 +63,12 @@ VAULT_DIR.mkdir(parents=True, exist_ok=True)
 
 APP_DIR = Path(__file__).parent
 SCHEME_PATH = Path.home() / ".local/state/caelestia/scheme.json"
-AUTH_PATH = APP_DIR / "browser.json"
-CACHE_PATH = APP_DIR / "cache.json"
+DATA_DIR = Path.home() / ".local/share/lyra"
+CACHE_DIR = Path.home() / ".cache/lyra"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+AUTH_PATH = DATA_DIR / "browser.json"
+CACHE_PATH = CACHE_DIR / "cache.json"
 MPV_SOCK = "/tmp/lyra-mpv.sock"
 CACHE_DIR = Path("/tmp/lyra_cache")
 

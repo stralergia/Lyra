@@ -2049,6 +2049,7 @@ class MusicBackend(QObject):
             cmd = [
                 "mpv",
                 "--no-video",
+                "--audio-client-name=Lyra",
                 "--no-ytdl",
                 "--cache=yes",
                 "--cache-secs=0.2",

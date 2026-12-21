@@ -21,7 +21,7 @@ class AdBlocker(QWebEngineUrlRequestInterceptor):
 import os; os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu-sandbox --disable-features=WebGPU"
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QMetaObject, Qt, QUrl
 import time
 import json
 import os
@@ -1075,6 +1075,7 @@ class MusicBackend(QObject):
     lyricsChanged = Signal()
     positionChanged = Signal()
     authChanged = Signal()
+    _authStateReady = Signal(bool, str)
     playlistOpened = Signal(str, str)
     currentPlaylistChanged = Signal()
 
@@ -1195,6 +1196,7 @@ class MusicBackend(QObject):
         self._mpris_sync_timer.start()
         self._poll_timer.start()
 
+        self._authStateReady.connect(self._apply_auth_state, Qt.QueuedConnection)
         self._init_yt()
 
     def _load_cache(self):
@@ -1221,33 +1223,39 @@ class MusicBackend(QObject):
         except Exception:
             pass
 
+    @Slot(bool, str)
+    def _apply_auth_state(self, logged_in: bool, status: str):
+        self._logged_in = logged_in
+        self.authChanged.emit()
+        self._set_status(status)
+
     def _init_yt(self):
         def worker():
             try:
                 if AUTH_PATH.exists():
-                    self._yt = YTMusic(str(AUTH_PATH))
-                    self._logged_in = True
-                    self.authChanged.emit()
-                    self._set_status("Connected")
+                    yt = YTMusic(str(AUTH_PATH))
+                    self._yt = yt
+                    self._authStateReady.emit(True, "Connected")
                     self.sync_liked_ids()
                     self.load_home()
                     self.load_playlists()
                 else:
-                    self._logged_in = False
-                    self.authChanged.emit()
-                    self._set_status("Signed out")
+                    self._yt = None
+                    self._authStateReady.emit(False, "Signed out")
             except Exception as e:
-                self._logged_in = False
-                self.authChanged.emit()
-                self._set_status(f"Connection error: {e}")
+                self._yt = None
+                self._authStateReady.emit(False, f"Connection error: {e}")
 
         threading.Thread(target=worker, daemon=True).start()
-
     @Slot()
     def open_login(self):
         def worker():
+            env = os.environ.copy()
+            env["XDG_DATA_HOME"] = str(AUTH_PATH.parent.parent)
             self._set_status("Waiting for sign in...")
-            subprocess.run([sys.executable, str(APP_DIR / "login_window.py")])
+            res = subprocess.run([sys.executable, str(APP_DIR / "login_window.py")], env=env)
+            if res.returncode != 0:
+                self._set_status(f"Login exited with code {res.returncode}")
             self._init_yt()
         threading.Thread(target=worker, daemon=True).start()
 

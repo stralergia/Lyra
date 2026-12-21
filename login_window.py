@@ -2,6 +2,7 @@ import hashlib
 import json
 import sys
 import time
+import os
 from pathlib import Path
 
 from PySide6.QtCore import QUrl, QTimer
@@ -10,7 +11,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
 
 APP_DIR = Path(__file__).parent
-AUTH_PATH = APP_DIR / "browser.json"
+AUTH_PATH = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "lyra" / "browser.json"
 
 
 class LoginWindow(QMainWindow):
@@ -116,6 +117,7 @@ class LoginWindow(QMainWindow):
             "Authorization": auth_header,
             "Cookie": cookie_str,
         }
+        AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
         with open(AUTH_PATH, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
 

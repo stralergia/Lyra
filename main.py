@@ -2,25 +2,9 @@ from PySide6.QtGui import QSurfaceFormat
 _fmt = QSurfaceFormat()
 _fmt.setAlphaBufferSize(8)
 QSurfaceFormat.setDefaultFormat(_fmt)
-from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor, QWebEngineProfile
 
-class AdBlocker(QWebEngineUrlRequestInterceptor):
-    BLOCKED = (
-        "doubleclick.net",
-        "googlesyndication.com",
-        "googleadservices.com",
-        "youtube.com/api/stats/ads",
-        "youtube.com/pagead/",
-        "youtube.com/ptracking",
-    )
-    def interceptRequest(self, info):
-        url = info.requestUrl().toString()
-        if any(b in url for b in self.BLOCKED):
-            info.block(True)
 
-import os; os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu-sandbox --disable-features=WebGPU"
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
-from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import QMetaObject, Qt, QUrl
 import time
 import json
@@ -1097,23 +1081,6 @@ class MusicBackend(QObject):
         self._current_ptitle = ""
         self._saved_pids = set()
         import os
-        prof_dir = os.path.expanduser("~/.local/share/lyra/webprofile")
-        os.makedirs(prof_dir, exist_ok=True)
-        self._web_profile = QWebEngineProfile("lyra_profile", self)
-        self._web_profile.setPersistentStoragePath(prof_dir)
-        self._web_profile.setCachePath(prof_dir)
-        self._web_profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
-        self._adblocker = AdBlocker()
-        self._web_profile.setUrlRequestInterceptor(self._adblocker)
-        from PySide6.QtWebEngineCore import QWebEnginePage
-        self._web_page = QWebEnginePage(self._web_profile, self)
-        self._web_player = QWebEngineView()
-        self._web_player.setPage(self._web_page)
-        self._web_player.setFixedSize(1, 1)
-        self._web_player.hide()
-        self._web_player.settings().setAttribute(
-            self._web_player.settings().WebAttribute.PlaybackRequiresUserGesture, False
-        )
         self._url_cache = {}
         self._play_seq = 0
         self._ydl_opts = {
@@ -1136,8 +1103,8 @@ class MusicBackend(QObject):
         self._is_playing = False
         self._current = {"title": "No track selected", "artist": "Lyra", "videoId": "", "thumb": "", "liked": False}
         self._mpv_proc = None
-        if False and hasattr(self, '_web_player'):
-            self._web_player.setUrl(QUrl('about:blank'))
+        if False:
+            pass
         self._ytdl_proc = None
         self._settings_file = Path.home() / ".config/lyra/settings.json"
         self._volume = 85
@@ -1247,13 +1214,24 @@ class MusicBackend(QObject):
                 self._authStateReady.emit(False, f"Connection error: {e}")
 
         threading.Thread(target=worker, daemon=True).start()
+
     @Slot()
     def open_login(self):
         def worker():
             env = os.environ.copy()
-            env["XDG_DATA_HOME"] = str(AUTH_PATH.parent.parent)
             self._set_status("Waiting for sign in...")
-            res = subprocess.run([sys.executable, str(APP_DIR / "login_window.py")], env=env)
+            login_url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com"
+            res = subprocess.run(
+                [
+                    "/usr/bin/python3",
+                    str(APP_DIR / "auth_webkit.py"),
+                    login_url,
+                    "music.youtube.com",
+                    "SAPISID,__Secure-3PAPISID",
+                    str(AUTH_PATH),
+                ],
+                env=env,
+            )
             if res.returncode != 0:
                 self._set_status(f"Login exited with code {res.returncode}")
             self._init_yt()
@@ -1283,12 +1261,11 @@ class MusicBackend(QObject):
         self._current_ptitle = ""
         self._saved_pids = set()
 
-        if hasattr(self, "_web_player"):
-            self._web_player.setUrl(QUrl("about:blank"))
+        if False:
+            pass
 
-        if hasattr(self, "_web_profile"):
-            self._web_profile.cookieStore().deleteAllCookies()
-            self._web_profile.clearHttpCache()
+        if False:
+            pass
 
         prof_dir = Path.home() / ".local/share/lyra/webprofile"
         if prof_dir.exists():
@@ -1878,8 +1855,6 @@ class MusicBackend(QObject):
 
     def _on_web_time(self, res):
         if res in (None, '', '[0,0,true]'):
-            self._web_player.page().runJavaScript("document.querySelector('.ytp-error-content-wrap-reason, .reason.yt-player-error-message-renderer')?.innerText || ''", lambda m: print('[YT-ERR]', m, flush=True) if m else None)
-        if not res:
             return
         try:
             data = json.loads(res) if isinstance(res, str) else res
@@ -1896,8 +1871,7 @@ class MusicBackend(QObject):
             print(f"[LYRA-WEB-ERR] {err} | raw={res!r}", flush=True)
 
     def _poll_mpv(self):
-        if False and hasattr(self, "_web_player"):
-            host = self._web_player.url().host()
+        if False:
             if not host:
                 return
             js = """
@@ -1918,7 +1892,6 @@ class MusicBackend(QObject):
                 return JSON.stringify([Number(v.currentTime || 0), Number(isFinite(v.duration) ? v.duration : 0), Boolean(v.paused)]);
             })();
             """
-            self._web_player.page().runJavaScript(js, self._on_web_time)
             return
         if not self._mpv_proc:
             return
@@ -2315,17 +2288,15 @@ class MusicBackend(QObject):
 
     @Slot(float)
     def seek_ratio(self, ratio):
-        if False and hasattr(self, "_web_player"):
-            host = self._web_player.url().host()
+        if False:
             if not host:
                 return
             r = max(0.0, min(1.0, float(ratio)))
             if self._duration > 0:
                 pos = r * self._duration
                 self._position = pos
-                self._web_player.page().runJavaScript(f"(function(){{const v=document.querySelector('video'); if(v && isFinite(v.duration)){{v.currentTime={pos};}}}})();")
             else:
-                self._web_player.page().runJavaScript(f"(function(){{const v=document.querySelector('video'); if(v && isFinite(v.duration)){{v.currentTime={r}*v.duration;}}}})();")
+                pass
             self.nowPlayingChanged.emit()
             return
         if self._duration > 0:
@@ -2435,11 +2406,9 @@ class MusicBackend(QObject):
     @Slot(int)
     def set_volume(self, vol):
         self._volume = int(vol)
-        if False and hasattr(self, "_web_player"):
-            host = self._web_player.url().host()
+        if False:
             if not host:
                 return
-            self._web_player.page().runJavaScript(f"(function(){{const v=document.querySelector('video'); if(v){{v.volume={max(0.0, min(1.0, float(vol)/100.0))};}}}})();")
         self._volume = max(0, min(100, int(vol)))
         try:
             import json
@@ -2587,11 +2556,9 @@ class MusicBackend(QObject):
 
     @Slot()
     def toggle_play(self):
-        if False and hasattr(self, "_web_player"):
-            host = self._web_player.url().host()
+        if False:
             if not host:
                 return
-            self._web_player.page().runJavaScript("(function(){const v=document.querySelector('video'); if(v){v.paused?v.play():v.pause();}})();")
             self._is_playing = not self._is_playing
             self.nowPlayingChanged.emit()
             return

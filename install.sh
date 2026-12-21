@@ -26,7 +26,7 @@ fi
 # Install dependencies if requirements.txt exists
 if [[ -f "$APP_DIR/requirements.txt" ]]; then
     echo "Installing Python dependencies..."
-    "$APP_DIR/.venv/bin/pip" install --upgrade pip -q
+    if [[ -x "$APP_DIR/.venv/bin/pip" ]]; then if [[ -x "$APP_DIR/.venv/bin/pip" ]]; then "$APP_DIR/.venv/bin/pip" install --upgrade pip -q; fi; fi
     if "$APP_DIR/.venv/bin/python" -c "import PySide6.QtCore, PySide6.QtQml, PySide6.QtQuick" >/dev/null 2>&1; then
         echo "System PySide6 found; skipping PySide6-Essentials download."
         grep -viE '^PySide6' "$APP_DIR/requirements.txt" | "$APP_DIR/.venv/bin/pip" install -r /dev/stdin

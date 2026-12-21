@@ -38,7 +38,6 @@ from PySide6.QtCore import QFileSystemWatcher, QObject, Property, Signal, Slot, 
 from PySide6.QtGui import QGuiApplication, QIcon, QAction
 from PySide6.QtQml import QQmlApplicationEngine
 from ytmusicapi import YTMusic
-import yt_dlp
 
 import fcntl as _fcntl
 _LYRA_LOCK_FD = None
@@ -1113,7 +1112,6 @@ class MusicBackend(QObject):
             "source_address": "0.0.0.0",
             "cachedir": False,
         }
-        self._ydl = yt_dlp.YoutubeDL({"format": "bestaudio/best/18", "quiet": True, "no_warnings": True, "noplaylist": True})
         self._downloading = set()
         self._logged_in = False
         self._sections = []
@@ -1174,14 +1172,10 @@ class MusicBackend(QObject):
             if dur_us > 0 and dur_us != self._mpris_last_len:
                 self._mpris_last_len = dur_us
                 try:
-                    full_meta = mpris.Get("org.mpris.MediaPlayer2.Player", "Metadata")
-                    full_meta = dbus.Dictionary(full_meta, signature="sv")
-                    full_meta["mpris:length"] = dbus.Int64(dur_us)
-                    mpris.PropertiesChanged(
-                        "org.mpris.MediaPlayer2.Player",
-                        dbus.Dictionary({"Metadata": full_meta}, signature="sv"),
-                        [],
-                    )
+                    props = mpris.GetAll("org.mpris.MediaPlayer2.Player")
+                    if "Metadata" in props:
+                        props["Metadata"]["mpris:length"] = dbus.Int64(dur_us)
+                    mpris.PropertiesChanged("org.mpris.MediaPlayer2.Player", props, [])
                 except Exception:
                     pass
         self._mpris_sync_timer.timeout.connect(_sync_mpris_duration)
@@ -2129,23 +2123,6 @@ class MusicBackend(QObject):
                 return
             except Exception as e:
                 print(f"[LYRA] pytubefix hata: {e}", flush=True)
-            try:
-                import yt_dlp
-                if not hasattr(self, "_ydl"):
-                    self._ydl = yt_dlp.YoutubeDL({"format": "bestaudio/best", "quiet": True, "no_warnings": True, "noplaylist": True})
-                info = self._ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-                fmts = (info or {}).get("formats") or []
-                hls = [f for f in fmts if "m3u8" in (f.get("protocol") or "") and f.get("acodec") != "none"]
-                stream_url = (hls[-1].get("url") if hls else ((info or {}).get("url") or ""))
-                if stream_url:
-                    print(f"[LYRA] Fast YDL fallback ({time.time()-t_fast:.2f}s): {vid}", flush=True)
-                    _stop_all_mpv(getattr(self, "_mpv_proc", None))
-                    self._mpv_proc = subprocess.Popen(_wrap_mpv_isolated(_mpv_cmd(stream_url, is_pipe=False)), start_new_session=True)
-                    return
-            except Exception as e:
-                print(f"[LYRA] YDL hata: {e}", flush=True)
-            except Exception as e:
-                print(f"[LYRA] HLS hata: {e}", flush=True)
             print(f"[LYRA] Pipe+Vault fallback: {vid}", flush=True)
             log_path = Path("/tmp/lyra_pipe.log")
             log_f = open(log_path, "ab")

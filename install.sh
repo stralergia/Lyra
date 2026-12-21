@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN_DIR="$HOME/.local/bin"
+DESKTOP_DIR="$HOME/.local/share/applications"
+BIN_PATH="$BIN_DIR/lyra"
+DESKTOP_PATH="$DESKTOP_DIR/lyra.desktop"
+
+if [[ "${1:-}" == "--uninstall" ]]; then
+    rm -f "$BIN_PATH" "$DESKTOP_PATH"
+    echo "Lyra launcher and desktop entry removed."
+    exit 0
+fi
+
+# Check for python3 and mpv
+command -v python3 >/dev/null 2>&1 || { echo "Error: python3 is required."; exit 1; }
+command -v mpv >/dev/null 2>&1 || echo "Warning: 'mpv' not found in PATH. Install it for audio playback."
+
+# Create venv if it doesn't exist
+if [[ ! -d "$APP_DIR/.venv" ]]; then
+    echo "Creating virtual environment in $APP_DIR/.venv ..."
+    python3 -m venv "$APP_DIR/.venv"
+fi
+
+# Install dependencies if requirements.txt exists
+if [[ -f "$APP_DIR/requirements.txt" ]]; then
+    echo "Installing Python dependencies..."
+    "$APP_DIR/.venv/bin/pip" install --upgrade pip -q
+    "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+fi
+
+# Create launcher in ~/.local/bin/lyra
+mkdir -p "$BIN_DIR"
+cat << LAUNCHER > "$BIN_PATH"
+#!/bin/sh
+cd "$APP_DIR" || exit 1
+exec "$APP_DIR/.venv/bin/python" "$APP_DIR/main.py" "\$@"
+LAUNCHER
+chmod +x "$BIN_PATH"
+
+# Create desktop entry
+mkdir -p "$DESKTOP_DIR"
+cat << DESKTOP > "$DESKTOP_PATH"
+[Desktop Entry]
+Name=Lyra
+Comment=Lightweight YouTube Music desktop client
+Exec=$BIN_PATH
+Icon=$APP_DIR/assets/lyra.svg
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Music;Player;
+StartupWMClass=lyra
+DESKTOP
+
+echo "Installed successfully! Run 'lyra' from your terminal or app launcher."

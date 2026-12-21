@@ -1174,7 +1174,10 @@ class MusicBackend(QObject):
                 try:
                     mpris.PropertiesChanged(
                         "org.mpris.MediaPlayer2.Player",
-                        {"Metadata": {"mpris:length": dur_us}},
+                        dbus.Dictionary(
+                            {"Metadata": dbus.Dictionary({"mpris:length": dbus.Int64(dur_us)}, signature="sv")},
+                            signature="sv",
+                        ),
                         [],
                     )
                 except Exception:

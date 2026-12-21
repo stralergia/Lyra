@@ -1,6 +1,6 @@
 # Maintainer: stralergia
 pkgname=lyra-git
-pkgver=1.0.1.r2.g1137b04
+pkgver=1.0.2.r2.g1137b04
 pkgrel=1
 pkgdesc="A lightweight, native YouTube Music desktop client built with Python, Qt 6 / QML, and mpv"
 arch=('any')

@@ -64,20 +64,52 @@ def _acquire_lyra_lock() -> bool:
     _LYRA_LOCK_FD = fd
     return True
 
-VAULT_DIR = Path.home() / ".cache/lyra/vault"
-VAULT_DIR.mkdir(parents=True, exist_ok=True)
+APP_DIR = Path(__file__).resolve().parent
+if sys.platform == "win32":
+    _xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
+    if _xdg_data:
+        DATA_DIR = Path(_xdg_data) if Path(_xdg_data).name.lower() == "lyra" else Path(_xdg_data) / "Lyra"
+    else:
+        _local = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData/Local"))
+        DATA_DIR = _local / "Lyra"
+    CACHE_DIR = DATA_DIR / "cache"
+    VAULT_DIR = DATA_DIR / "vault"
+else:
+    DATA_DIR = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share")) / "lyra"
+    CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "lyra"
+    VAULT_DIR = CACHE_DIR / "vault"
 
-
-APP_DIR = Path(__file__).parent
 SCHEME_PATH = Path.home() / ".local/state/caelestia/scheme.json"
-DATA_DIR = Path.home() / ".local/share/lyra"
-CACHE_DIR = Path.home() / ".cache/lyra"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+VAULT_DIR.mkdir(parents=True, exist_ok=True)
 AUTH_PATH = DATA_DIR / "browser.json"
 CACHE_PATH = CACHE_DIR / "cache.json"
 MPV_SOCK = rf"\\.\pipe\lyra-mpv-{os.getpid()}" if sys.platform == "win32" else os.path.join(tempfile.gettempdir(), "lyra-mpv.sock")
-CACHE_DIR = Path(tempfile.gettempdir()) / "lyra_cache"
+
+def _migrate_lyra_state_files():
+    import shutil as _sh
+    if sys.platform != "win32":
+        return
+    legacy_dirs = [
+        Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData/Local")) / "lyra-data",
+        Path.home() / ".config/lyra",
+        Path.home() / ".local/share/lyra",
+    ]
+    for name in ("browser.json", "session.json"):
+        target = DATA_DIR / name
+        if target.exists():
+            continue
+        for leg in legacy_dirs:
+            src_file = leg / name
+            if src_file.exists():
+                try:
+                    _sh.copy2(src_file, target)
+                    break
+                except Exception:
+                    pass
+
+_migrate_lyra_state_files()
 
 # --- Lyra mpv dbus isolation start ---
 import shutil as _shutil
@@ -104,6 +136,14 @@ def _kill_stale_mpv():
 
 def _stop_all_mpv(proc=None):
     import signal, subprocess as _sp, time as _t
+    if sys.platform == "win32":
+        if proc is not None:
+            try:
+                if getattr(proc, "poll", lambda: None)() is None:
+                    _sp.run(["taskkill", "/F", "/PID", str(proc.pid), "/T"], capture_output=True, check=False)
+            except Exception:
+                pass
+        return
     my_pid = os.getpid()
     pids = set()
 
@@ -2047,6 +2087,7 @@ class MusicBackend(QObject):
 
     def _play_track(self, track):
         self._current = dict(track)
+        self._save_lyra_session_safe()
         self._current["liked"] = bool(track.get("videoId") in self._liked_ids)
         self._is_playing = True
         self._position = 0.0
@@ -2568,9 +2609,15 @@ class MusicBackend(QObject):
 
     @Slot()
     def _session_path(self):
-        p = (DATA_DIR / "session.json") if sys.platform == "win32" else (Path.home() / ".config/lyra/session.json")
+        p = DATA_DIR / "session.json"
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
+
+    def _save_lyra_session_safe(self):
+        try:
+            self._save_lyra_session()
+        except Exception:
+            pass
 
     def _save_lyra_session(self):
         try:
@@ -2587,7 +2634,10 @@ class MusicBackend(QObject):
                 "position": float(getattr(self, "_position", 0.0) or 0.0),
                 "duration": float(getattr(self, "_duration", 0.0) or 0.0),
             }
-            self._session_path().write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            sp = self._session_path()
+            tmp = sp.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(sp)
         except Exception:
             pass
 
@@ -2816,7 +2866,7 @@ def main():
 
     def _on_lyra_quit():
         try:
-            music._save_lyra_session()
+            music._save_lyra_session_safe()
         except Exception:
             pass
         try:

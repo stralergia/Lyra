@@ -10,8 +10,9 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
 
 APP_DIR = Path(__file__).parent
-AUTH_PATH = Path.home() / ".local/share/lyra/browser.json"
-AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
+DATA_DIR = Path.home() / ".local/share/lyra"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+AUTH_PATH = DATA_DIR / "browser.json"
 
 
 class LoginWindow(QMainWindow):
@@ -34,7 +35,8 @@ class LoginWindow(QMainWindow):
         import os, shutil
         from pathlib import Path
         prof_dir = os.path.expanduser("~/.local/share/lyra/webprofile")
-        if not AUTH_PATH.exists() and os.path.exists(prof_dir):
+        auth_path = Path.home() / ".config/lyra/session.json"
+        if not auth_path.exists() and os.path.exists(prof_dir):
             shutil.rmtree(prof_dir, ignore_errors=True)
         os.makedirs(prof_dir, exist_ok=True)
         profile = QWebEngineProfile("lyra_profile", self)

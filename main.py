@@ -2024,7 +2024,8 @@ class MusicBackend(QObject):
                     f"https://www.youtube.com/watch?v={vid}",
                 ],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                            errors="replace",
                 timeout=60,
             )
             dt = time.time() - t0
@@ -2132,7 +2133,8 @@ class MusicBackend(QObject):
                             _wrap_mpv_isolated(_mpv_cmd(stream_url, is_pipe=False)),
                             stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT,
-                            text=True,
+                            encoding="utf-8",
+                            errors="replace",
                             bufsize=1,
                         )
                         self._mpv_proc = mpv
@@ -2154,6 +2156,8 @@ class MusicBackend(QObject):
                         time.sleep(0.3)
                     except Exception as _e:
                         print(f"[LYRA] pytubefix hata (deneme {attempt}): {_e}", flush=True)
+                        if getattr(_e, "winerror", None) == 2:
+                            break
                         time.sleep(0.3)
                 return
             except Exception as e:
@@ -2180,10 +2184,13 @@ class MusicBackend(QObject):
             log_path = Path(tempfile.gettempdir()) / "lyra_pipe.log"
             log_f = open(log_path, "ab")
             _stop_all_mpv(locals().get("mpv"))
+            import shutil, sys
+            yt_bin = shutil.which("yt-dlp") or shutil.which("yt-dlp.exe")
+            yt_cmd = [yt_bin] if yt_bin else [sys.executable, "-m", "yt_dlp"]
             yt = subprocess.Popen(
                 [
-                    "/usr/bin/yt-dlp",
-                    "--cache-dir", str(Path.home() / ".cache/lyra/yt-dlp"),
+                    *yt_cmd,
+                    "--cache-dir", str(Path(os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or (Path.home() / ".cache")) / "lyra/yt-dlp"),
                     
                     "--extractor-args", "youtube:player_client=default",
                     "-f", "bestaudio[ext=m4a]/bestaudio/best",
@@ -2291,7 +2298,7 @@ class MusicBackend(QObject):
                     "no_warnings": True,
                     "noplaylist": True,
                     "source_address": "0.0.0.0",
-                    "cachedir": str(Path.home() / ".cache/lyra/yt-dlp"),
+                    "cachedir": str(Path(os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or (Path.home() / ".cache")) / "lyra/yt-dlp"),
                     "_cookiefile_disabled": "/home/elen/.cache/lyra/cookies.txt",
                     "extractor_args": {
                         "youtube": {

@@ -8,3 +8,9 @@ browser.json
 cache.json
 __pycache__/
 *.pyc
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.bak*

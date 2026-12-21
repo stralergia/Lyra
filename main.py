@@ -65,6 +65,20 @@ def _acquire_lyra_lock() -> bool:
     return True
 
 APP_DIR = Path(__file__).resolve().parent
+
+def _lyra_find_tool(name: str):
+    candidates = []
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        candidates.append(exe_dir / "resources" / name)
+        candidates.append(exe_dir / name)
+    candidates.append(Path(__file__).resolve().parent / "resources" / name)
+    candidates.append(Path(r"C:\Program Files\MPV Player") / name)
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return None
+
 if sys.platform == "win32":
     _xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
     if _xdg_data:

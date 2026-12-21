@@ -1172,12 +1172,13 @@ class MusicBackend(QObject):
             if dur_us > 0 and dur_us != self._mpris_last_len:
                 self._mpris_last_len = dur_us
                 try:
+                    import dbus as _dbus
                     props = mpris.GetAll("org.mpris.MediaPlayer2.Player")
                     if "Metadata" in props:
-                        props["Metadata"]["mpris:length"] = dbus.Int64(dur_us)
+                        props["Metadata"]["mpris:length"] = _dbus.Int64(dur_us)
                     mpris.PropertiesChanged("org.mpris.MediaPlayer2.Player", props, [])
-                except Exception:
-                    pass
+                except Exception as _e:
+                    print(f"[LYRA MPRIS] sync hata: {_e}", flush=True)
         self._mpris_sync_timer.timeout.connect(_sync_mpris_duration)
         self._mpris_sync_timer.start()
         self._poll_timer.start()
@@ -2277,6 +2278,12 @@ class MusicBackend(QObject):
             self._mpv_cmd(["seek", sec, "absolute"])
             self._position = sec
             self.positionChanged.emit()
+            mpris = getattr(self, "_mpris", None)
+            if mpris and hasattr(mpris, "Seeked"):
+                try:
+                    mpris.Seeked(int(sec * 1_000_000))
+                except Exception:
+                    pass
 
     @Slot(float)
     def seek_ratio(self, ratio):
@@ -2298,6 +2305,12 @@ class MusicBackend(QObject):
             self._mpv_cmd(["seek", target, "absolute"])
             self._position = target
             self.positionChanged.emit()
+            mpris = getattr(self, "_mpris", None)
+            if mpris and hasattr(mpris, "Seeked"):
+                try:
+                    mpris.Seeked(int(target * 1_000_000))
+                except Exception:
+                    pass
 
     @Property(float, notify=positionChanged)
     def zoom(self):

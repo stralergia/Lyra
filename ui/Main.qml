@@ -6,9 +6,18 @@ import QtQuick.Effects
 ApplicationWindow {
     id: win
     property int _themeTick: 0
+    property int _themeRev: 0
     property real _baseAlpha: 0.92
     property real _layerAlpha: 0.78
     property string _liveAccent: theme.accent_color()
+    Connections {
+        target: theme
+        function onChanged() {
+            win._themeRev += 1
+            win._liveAccent = theme.accent_color()
+        }
+    }
+
     visible: true
     width: 1260
     height: 780
@@ -183,6 +192,7 @@ ApplicationWindow {
         target: theme
         function onThemeChanged() {
             win._themeTick++
+            win._themeRev++
         }
     }
     

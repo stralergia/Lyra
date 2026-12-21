@@ -1223,7 +1223,7 @@ class MusicBackend(QObject):
             login_url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com"
             res = subprocess.run(
                 [
-                    "/usr/bin/python3",
+                    shutil.which("python3") or sys.executable,
                     str(APP_DIR / "auth_webkit.py"),
                     login_url,
                     "music.youtube.com",

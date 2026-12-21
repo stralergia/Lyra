@@ -14,6 +14,9 @@ depends=(
     'python-requests'
     'python-ytmusicapi'
     'python-pytubefix'
+    'python-gobject'
+    'webkit2gtk-4.1'
+    'nodejs'
 )
 makedepends=('git')
 provides=('lyra')
@@ -31,7 +34,7 @@ package() {
     cd "$srcdir/$pkgname"
 
     install -dm755 "$pkgdir/usr/lib/lyra"
-    cp -r main.py login_window.py ui assets "$pkgdir/usr/lib/lyra/"
+    cp -r main.py auth_webkit.py ui assets "$pkgdir/usr/lib/lyra/"
 
     # /usr/bin/lyra launcher
     install -Dm755 /dev/stdin "$pkgdir/usr/bin/lyra" << 'EOF'

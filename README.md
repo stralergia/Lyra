@@ -16,6 +16,14 @@ A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6
 
 `install.sh` creates an isolated Python virtual environment (`.venv`), installs all required dependencies, adds the `lyra` launcher to `~/.local/bin/lyra`, and registers the desktop entry with the app icon (`assets/lyra.png`).
 
+### System Dependencies
+
+Lyra uses the system-native WebKit2 engine for sign-in (avoiding Chromium/WebEngine bloat) and optionally reuses system Node.js for `pytubefix`.
+
+- **Arch / CachyOS:** `sudo pacman -S mpv python-gobject webkit2gtk-4.1 nodejs`
+- **Debian / Ubuntu:** `sudo apt install mpv python3-gi gir1.2-webkit2-4.1 nodejs`
+- **Fedora:** `sudo dnf install mpv python3-gobject webkit2gtk4.1 nodejs`
+
 ### Install (User, `~/.local` — Recommended)
 
 ```bash

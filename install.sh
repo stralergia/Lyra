@@ -30,6 +30,22 @@ if [[ -f "$APP_DIR/requirements.txt" ]]; then
     "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
 fi
 
+# Use system Node.js instead of the 202 MB nodejs-wheel-binaries package if available
+if command -v node >/dev/null 2>&1; then
+    NODE_BIN="$(command -v node)"
+    SITE_PKG="$("$APP_DIR/.venv/bin/python" -c 'import site; print(site.getsitepackages()[0])')"
+    rm -rf "$SITE_PKG/nodejs_wheel"
+    mkdir -p "$SITE_PKG/nodejs_wheel"
+    touch "$SITE_PKG/nodejs_wheel/__init__.py"
+    cat << SHIM > "$SITE_PKG/nodejs_wheel/executable.py"
+ROOT_DIR = "/usr"
+def node(*args, **kwargs):
+    import subprocess
+    return subprocess.run(["$NODE_BIN", *args], **kwargs)
+SHIM
+    echo "System Node.js found ($NODE_BIN); using lightweight nodejs_wheel shim."
+fi
+
 # Create launcher in ~/.local/bin/lyra
 mkdir -p "$BIN_DIR"
 cat << LAUNCHER > "$BIN_PATH"

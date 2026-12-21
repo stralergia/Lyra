@@ -1218,12 +1218,15 @@ class MusicBackend(QObject):
     @Slot()
     def open_login(self):
         def worker():
+            import shutil
             env = os.environ.copy()
+            for k in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", "LD_LIBRARY_PATH"):
+                env.pop(k, None)
             self._set_status("Waiting for sign in...")
             login_url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com"
             res = subprocess.run(
                 [
-                    shutil.which("python3") or sys.executable,
+                    shutil.which("python3", path=":".join(x for x in os.environ.get("PATH", "").split(":") if ".venv" not in x)) or "/usr/bin/python3",
                     str(APP_DIR / "auth_webkit.py"),
                     login_url,
                     "music.youtube.com",

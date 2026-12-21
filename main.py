@@ -29,6 +29,8 @@ import random
 import socket
 import subprocess
 import sys
+import signal
+signal.signal(signal.SIGINT, signal.SIG_DFL)
 import threading
 from pathlib import Path
 

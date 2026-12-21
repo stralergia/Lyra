@@ -31,7 +31,7 @@ git clone https://github.com/stralergia/Lyra.git
 cd Lyra
 ./install.sh
 ```
-- **Footprint:** ~34 MB total install on Arch/CachyOS with system `PySide6` and Node.js (~6 MB `.git` history; ~26 MB after pruning `pip` from `.venv`).
+- **Footprint:** ~34 MB on disk (~6 MB .git; ~26 MB after pruning pip).
 
 ### Updating
 

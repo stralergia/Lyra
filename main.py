@@ -2592,7 +2592,7 @@ def main():
         return
     app.setQuitOnLastWindowClosed(False)
     _assets = Path(__file__).resolve().parent / "assets"
-    _app_icon = QIcon(str(_assets / "lyra.svg"))
+    _app_icon = QIcon(str(_assets / "lyra.png"))
     _tray_icon = QIcon(str(_assets / "lyra-tray.svg"))
     app.setWindowIcon(_app_icon)
     app.setApplicationName("Lyra")

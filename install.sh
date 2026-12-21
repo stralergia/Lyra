@@ -46,7 +46,7 @@ cat << DESKTOP > "$DESKTOP_PATH"
 Name=Lyra
 Comment=Lightweight YouTube Music desktop client
 Exec=$BIN_PATH
-Icon=$APP_DIR/assets/lyra.svg
+Icon=$APP_DIR/assets/lyra.png
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Music;Player;

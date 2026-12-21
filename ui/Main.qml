@@ -856,9 +856,72 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
                     }
 
+                    // HOME EMPTY STATE: Giriş yapılmamışsa karşılama kartı
+                    Item {
+                        visible: win.showHomeSections && !win.showSettings && !music.loggedIn
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        Column {
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width - 48, 420)
+                            spacing: 14
+
+                            Text {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "Welcome to Lyra"
+                                font.pixelSize: 26
+                                font.bold: true
+                                color: win.cOnSurface
+                            }
+
+                            Text {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                                text: "Connect your YouTube Music account in Settings to browse, search, and play your music."
+                                font.pixelSize: 14
+                                color: win.cMuted
+                            }
+
+                            Item { width: 1; height: 6 }
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 156
+                                height: 40
+                                radius: 20
+                                color: emptySetMa.containsMouse ? Qt.lighter(win.cPrimary, 1.08) : win.cPrimary
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Open Settings"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    color: win.cOnPrimary
+                                }
+
+                                MouseArea {
+                                    id: emptySetMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        win.activeTab = "Settings"
+                                        win.showHomeSections = false
+                                        win.showPlaylists = false
+                                        win.showSettings = true
+                                        win.pushNav("Settings", false, false, true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // HOME: YouTube Music Bölümleri (Hızlı seçimler, Kütüphanem, Unutulan favoriler...)
                     ListView {
-                        visible: win.showHomeSections && !win.showSettings
+                        visible: win.showHomeSections && !win.showSettings && music.loggedIn
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true

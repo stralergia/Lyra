@@ -950,7 +950,7 @@ def try_start_mpris(backend):
                     return {
                         "PlaybackStatus": dbus.String("Playing" if playing else "Paused"),
                         "Metadata": dbus.Dictionary(meta, signature="sv"),
-                        "Position": dbus.Int64(int(pos_sec * 1_000_000)),
+                        "Position": dbus.Int64(int(max(0.0, float(pos_sec)) * 1_000_000)),
                         "CanSeek": dbus.Boolean(True),
                         "CanGoNext": dbus.Boolean(True),
                         "CanGoPrevious": dbus.Boolean(True),
@@ -1172,12 +1172,12 @@ class MusicBackend(QObject):
             if dur_us > 0 and dur_us != self._mpris_last_len:
                 self._mpris_last_len = dur_us
                 try:
+                    full_meta = mpris.Get("org.mpris.MediaPlayer2.Player", "Metadata")
+                    full_meta = dbus.Dictionary(full_meta, signature="sv")
+                    full_meta["mpris:length"] = dbus.Int64(dur_us)
                     mpris.PropertiesChanged(
                         "org.mpris.MediaPlayer2.Player",
-                        dbus.Dictionary(
-                            {"Metadata": dbus.Dictionary({"mpris:length": dbus.Int64(dur_us)}, signature="sv")},
-                            signature="sv",
-                        ),
+                        dbus.Dictionary({"Metadata": full_meta}, signature="sv"),
                         [],
                     )
                 except Exception:
@@ -2552,7 +2552,7 @@ class MusicBackend(QObject):
             if hasattr(self, "_queue_index"):
                 self._queue_index = int(data.get("queue_index", 0) or 0)
             self._current = cur
-            self._position = float(data.get("position", 0.0) or 0.0)
+            self._position = 0.0
             dur = float(data.get("duration", 0.0) or 0.0)
             if dur > 0:
                 self._duration = dur
@@ -2778,12 +2778,11 @@ def main():
         import json
         from PySide6.QtCore import QTimer
         def _lyra_boot_restore():
-            music._restore_lyra_session(auto_play=True)
+            music._restore_lyra_session(auto_play=False)
             sp = music._session_path()
             if sp.exists():
                 pos = float(json.loads(sp.read_text(encoding="utf-8")).get("position", 0.0) or 0.0)
-                if pos > 2.0 and hasattr(music, "seek_seconds"):
-                    QTimer.singleShot(3000, lambda p=pos: music.seek_seconds(p))
+                pass
         QTimer.singleShot(500, _lyra_boot_restore)
     except Exception:
         pass

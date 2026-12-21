@@ -2,7 +2,7 @@
 
 A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6 / QML**, and **mpv**. Designed to run cleanly across any Wayland compositor or X11 desktop environment with live **Caelestia Shell** theming and full MPRIS2 integration.
 
-![Lyra music player](docs/assets/lyra.png)
+![Lyra music player](assets/preview.png)
 
 ## Highlights
 

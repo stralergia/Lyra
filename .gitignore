@@ -8,3 +8,4 @@ browser.json
 cache.json
 __pycache__/
 *.pyc
+assets/preview.png

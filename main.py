@@ -76,7 +76,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 AUTH_PATH = DATA_DIR / "browser.json"
 CACHE_PATH = CACHE_DIR / "cache.json"
-MPV_SOCK = r"\\.\pipe\lyra-mpv" if sys.platform == "win32" else os.path.join(tempfile.gettempdir(), "lyra-mpv.sock")
+MPV_SOCK = rf"\\.\pipe\lyra-mpv-{os.getpid()}" if sys.platform == "win32" else os.path.join(tempfile.gettempdir(), "lyra-mpv.sock")
 CACHE_DIR = Path(tempfile.gettempdir()) / "lyra_cache"
 
 # --- Lyra mpv dbus isolation start ---
@@ -1426,7 +1426,7 @@ class MusicBackend(QObject):
                     if quick_items:
                         parsed.append({"title": "Quick picks", "items": quick_items})
                 except Exception as he:
-                    print("History error:", he)
+                    print("History error:", type(he).__name__, repr(he))
 
                 cached_home = self._cache.get_json("home", "sections_v1", ttl=900)
                 if cached_home:
@@ -2319,6 +2319,9 @@ class MusicBackend(QObject):
                 if rc != 0 and ("403" in err or "Forbidden" in err or not err.strip()):
                     print(f"[LYRA] 403/hata, pipe+vault fallback: {vid}", flush=True)
                     _start_pipe_and_vault()
+            except NameError as exc:
+                if "'url'" in str(exc) and seq == self._play_seq:
+                    _start_pipe_and_vault()
             except Exception as exc:
                 if seq == self._play_seq:
                     print(f"[LYRA] Resolver hata ({exc}), pipe+vault fallback", flush=True)
@@ -2565,7 +2568,7 @@ class MusicBackend(QObject):
 
     @Slot()
     def _session_path(self):
-        p = Path.home() / ".config/lyra/session.json"
+        p = (DATA_DIR / "session.json") if sys.platform == "win32" else (Path.home() / ".config/lyra/session.json")
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
 
@@ -2825,7 +2828,15 @@ def main():
         except Exception:
             pass
 
-    app.aboutToQuit.connect(_on_lyra_quit)
+    def _on_lyra_quit_win():
+        _on_lyra_quit()
+        if sys.platform == "win32":
+            try:
+                import subprocess as _sp
+                _sp.run(["taskkill", "/F", "/IM", "mpv.exe", "/T"], capture_output=True, check=False)
+            except Exception:
+                pass
+    app.aboutToQuit.connect(_on_lyra_quit_win)
     try:
         import json
         from PySide6.QtCore import QTimer

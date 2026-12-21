@@ -2559,7 +2559,7 @@ visible: !win.showLyrics
                     verticalAlignment: TextInput.AlignVCenter
                     color: win.cOnSurface
                     selectByMouse: true
-                    onAccepted: playlistSaveBtn.clicked()
+                    onAccepted: playlistSaveArea.clicked(null)
                 }
             }
 
@@ -2578,6 +2578,7 @@ visible: !win.showLyrics
                     color: win.cPrimary
                     Text { anchors.centerIn: parent; text: "Save"; color: win.cOnPrimary; font.bold: true }
                     MouseArea {
+                        id: playlistSaveArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {

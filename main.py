@@ -1024,9 +1024,10 @@ def try_start_mpris(backend):
                 pos_s = _num(("_position", "position", "trackPosition"))
                 dur_s = _num(("_duration", "duration", "trackDuration"))
                 backend._discord_rpc.set_activity(t, a, thumb, True, pos_s, dur_s)
-                if dur_s <= 0:
+                if dur_s <= 0 and not getattr(backend, "_rpc_dur_retried", False):
+                    setattr(backend, "_rpc_dur_retried", True)
                     from PySide6.QtCore import QTimer
-                    QTimer.singleShot(1500, lambda: _sync_rpc())
+                    QTimer.singleShot(3000, lambda: (setattr(backend, "_rpc_dur_retried", False), _sync_rpc()))
             except Exception as e:
                 print(f"[LYRA RPC] hook hata: {e}", flush=True)
         backend.nowPlayingChanged.connect(_sync_rpc)
@@ -1048,7 +1049,7 @@ def try_start_mpris(backend):
                 if prev_t <= 0.0:
                     return
                 expected = prev_p + (now_m - prev_t)
-                if abs(pos_now - expected) > 2.0 and (now_m - _rpc_seek_state["last_push"]) > 0.6:
+                if abs(pos_now - expected) > 4.0 and (now_m - _rpc_seek_state["last_push"]) > 2.5:
                     _rpc_seek_state["last_push"] = now_m
                     _sync_rpc()
             except Exception:
@@ -1926,9 +1927,11 @@ class MusicBackend(QObject):
         if not self._mpv_proc:
             return
         if self._mpv_proc.poll() is not None:
+            rc = self._mpv_proc.returncode
             self._mpv_proc = None
             self._ytdl_proc = None
-            if self._position > 2:
+            near_end = (self._duration > 0 and (self._duration - self._position) <= 5.0)
+            if rc == 0 and self._position > 2 and (self._duration <= 0 or near_end):
                 self._on_track_end()
             else:
                 self._is_playing = False
@@ -2078,13 +2081,13 @@ class MusicBackend(QObject):
                 "--no-video",
                 "--no-ytdl",
                 "--cache=yes",
-                "--cache-secs=0.2",
+                "--cache-secs=4",
                 "--cache-pause=no",
                 "--demuxer-readahead-secs=5",
                 "--demuxer-max-bytes=20M",
                 "--demuxer-lavf-probesize=65536",
                 "--demuxer-lavf-analyzeduration=1.5",
-                "--demuxer-lavf-o=fflags=+nobuffer",
+                "--demuxer-lavf-o=fflags=+genpts",
                 f"--volume={self._volume}",
                 f"--input-ipc-server={MPV_SOCK}",
                 "--loop-file=" + ("inf" if self._repeat else "no"),
@@ -2156,6 +2159,24 @@ class MusicBackend(QObject):
             except Exception as e:
                 print(f"[LYRA] pytubefix hata: {e}", flush=True)
             print(f"[LYRA] Pipe+Vault fallback: {vid}", flush=True)
+            try:
+                r_url = subprocess.run(
+                    ["/usr/bin/yt-dlp", "-f", "bestaudio[ext=m4a]/bestaudio/best", "--no-playlist", "-g", f"https://www.youtube.com/watch?v={vid}"],
+                    capture_output=True, text=True, timeout=12,
+                )
+                direct_url = (r_url.stdout or "").strip().splitlines()
+                direct_url = direct_url[0].strip() if direct_url else ""
+                if r_url.returncode == 0 and direct_url.startswith("http"):
+                    _stop_all_mpv(locals().get("mpv"))
+                    mpv = subprocess.Popen(
+                        _wrap_mpv_isolated(_mpv_cmd(direct_url, is_pipe=False)),
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    self._mpv_proc = mpv
+                    return
+            except Exception as _e:
+                print(f"[LYRA] direct url fallback hata: {_e}", flush=True)
             log_path = Path(tempfile.gettempdir()) / "lyra_pipe.log"
             log_f = open(log_path, "ab")
             _stop_all_mpv(locals().get("mpv"))
@@ -2244,11 +2265,14 @@ class MusicBackend(QObject):
             threading.Thread(target=_finalize, daemon=True).start()
 
         _vault_hit = next(
-            (c for c in (vault_file, VAULT_DIR / f"{vid}.webm", VAULT_DIR / vid) if c.exists() and c.stat().st_size > 100_000),
+            (
+                c for c in (vault_file, VAULT_DIR / f"{vid}.webm", VAULT_DIR / vid)
+                if c.exists() and c.stat().st_size > 500_000 and not (VAULT_DIR / f"{vid}.part").exists()
+            ),
             None,
         )
         self._prefetch_next_cache()
-        if False and _vault_hit is not None:  # Vault hit kapatildi
+        if _vault_hit is not None:
             vault_file = _vault_hit
             print(f"[LYRA] Vault hit (0.0s): {vid}", flush=True)
             _stop_all_mpv(getattr(self, "_mpv_proc", None))
@@ -2275,9 +2299,6 @@ class MusicBackend(QObject):
                         }
                     },
                 }
-                _start_pipe_and_vault()
-                return
-                return
                 mpv = subprocess.Popen(
                     _wrap_mpv_isolated(_mpv_cmd(url, headers=hdrs)),
                     stdout=subprocess.DEVNULL,

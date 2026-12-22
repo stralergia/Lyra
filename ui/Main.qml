@@ -1619,7 +1619,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.5"
+                                            text: "1.0.6"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }

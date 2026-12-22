@@ -1,5 +1,5 @@
 from PySide6.QtCore import QObject, QUrl, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaDevices
 
 
 class QtAudioPlayer(QObject):
@@ -14,6 +14,16 @@ class QtAudioPlayer(QObject):
     def __init__(self, parent=None, volume: int = 80):
         super().__init__(parent)
         self._audio = QAudioOutput(self)
+        self._media_devices = QMediaDevices(self)
+        self._media_devices.audioOutputsChanged.connect(self._sync_audio_output)
+        if hasattr(self._media_devices, "defaultAudioOutputChanged"):
+            self._media_devices.defaultAudioOutputChanged.connect(self._sync_audio_output)
+        from PySide6.QtCore import QTimer as _QTimer
+        self._audio_sync_timer = _QTimer(self)
+        self._audio_sync_timer.setInterval(1000)
+        self._audio_sync_timer.timeout.connect(self._sync_audio_output)
+        self._audio_sync_timer.start()
+        self._sync_audio_output()
         self._audio.setVolume(max(0.0, min(1.0, volume / 100.0)))
 
         self._player = QMediaPlayer(self)
@@ -88,3 +98,9 @@ class QtAudioPlayer(QObject):
             QMediaPlayer.PlaybackState.PlayingState,
             QMediaPlayer.PlaybackState.PausedState,
         )
+
+
+    def _sync_audio_output(self):
+        default_dev = QMediaDevices.defaultAudioOutput()
+        if self._audio.device() != default_dev:
+            self._audio.setDevice(default_dev)

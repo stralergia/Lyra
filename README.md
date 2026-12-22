@@ -8,7 +8,7 @@ A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6
 
 - **Live Dynamic Theming**: Adaptive **Caelestia**, **Dark**, and **Light** presets with real-time `scheme.json` wallpaper palette syncing and optional frosted glass transparency — no restart required.
 - **YouTube Music Account Sync**: Connect your account via `ytmusicapi` to browse Home, Quick Picks, Playlists, and Liked Music. Includes a clean **Welcome to Lyra** empty state when signed out.
-- **Fast Audio Streaming**: Uses `pytubefix` for fast audio stream resolution directly into `mpv` (PipeWire-ready) with automatic retry on transient HTTP 403 responses.
+- **Fast Audio Streaming**: Uses `pytubefix` for fast audio stream resolution directly into **QtMultimedia** (`QMediaPlayer`, PipeWire-ready) with automatic retry on transient HTTP 403 responses.
 - **Desktop & MPRIS2 Integration**: Accurate track duration syncing across track changes and replays, `Seeked` D-Bus signals on scrubbing, system tray icon (`assets/lyra-tray.svg`), and Discord Rich Presence.
 - **Keyboard-First & Single-Instance**: Built-in playback/seek/volume shortcuts, persistent fractional UI zoom (`Ctrl +` / `Ctrl -` / `Ctrl 0`), `fcntl.flock` single-instance lock, and clean `SIGINT` (`Ctrl+C`) shutdown.
 

@@ -5,6 +5,20 @@ import QtQuick.Effects
 
 ApplicationWindow {
     id: win
+
+    property string updateStatus: "idle" // idle, checking, up_to_date, update_available, error
+    property string latestVersion: ""
+    property string releaseUrl: "https://github.com/stralergia/Lyra/releases"
+
+    Connections {
+        target: music
+        function onUpdateCheckFinished(status, latestVer, url) {
+            win.updateStatus = status
+            win.latestVersion = latestVer
+            if (url && url.length > 0) win.releaseUrl = url
+        }
+    }
+
     property int _themeTick: 0
     property int _themeRev: 0
     property real _baseAlpha: 0.92
@@ -1037,6 +1051,7 @@ Image {
                         contentHeight: settingsCol.implicitHeight + 64
                         background: Item {}
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
 
                         ColumnLayout {
                             id: settingsCol
@@ -1601,7 +1616,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.2"
+                                            text: "1.0.3"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -1630,30 +1645,81 @@ Image {
                                                 Layout.fillWidth: true
                                                 spacing: 2
                                                 Text {
-                                                    text: "Stralergia"
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: win.updateStatus === "checking" ? "Checking for updates..." :
+                                                          win.updateStatus === "up_to_date" ? "Up to date" :
+                                                          win.updateStatus === "update_available" ? "Update available: " + win.latestVersion :
+                                                          win.updateStatus === "error" ? "Could not check for updates" :
+                                                          "Check for updates"
                                                     font.pixelSize: 13
                                                     color: win.cOnSurface
                                                 }
                                                 Text {
-                                                    text: "Source code & releases on GitHub"
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: win.updateStatus === "checking" ? "Contacting GitHub releases..." :
+                                                          win.updateStatus === "up_to_date" ? "Latest version installed" :
+                                                          win.updateStatus === "update_available" ? "Click to open release page on GitHub" :
+                                                          win.updateStatus === "error" ? "Check your connection and try again" :
+                                                          "Check GitHub for the latest Lyra release"
                                                     font.pixelSize: 11
                                                     color: win.cMuted
                                                 }
                                             }
 
-                                            Text {
-                                                text: "↗"
-                                                font.pixelSize: 15
-                                                color: win.cMuted
+                                            Rectangle {
+                                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                                Layout.preferredHeight: 30
+                                                Layout.minimumWidth: Math.max(72, updBtnText.implicitWidth + 28)
+                                                Layout.preferredWidth: Math.max(72, updBtnText.implicitWidth + 28)
+                                                radius: 15
+                                                color: win.updateStatus === "update_available"
+                                                       ? win.cAccent
+                                                       : (updBtnMa.containsMouse
+                                                          ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.16)
+                                                          : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10))
+                                                opacity: win.updateStatus === "checking" ? 0.6 : 1.0
+
+                                                Text {
+                                                    id: updBtnText
+                                                    anchors.centerIn: parent
+                                                    text: win.updateStatus === "checking" ? "Checking..." :
+                                                          win.updateStatus === "up_to_date" ? "Up to date" :
+                                                          win.updateStatus === "update_available" ? "Update" :
+                                                          win.updateStatus === "error" ? "Retry" :
+                                                          "Check"
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                    color: win.updateStatus === "update_available" ? "#111111" : win.cOnSurface
+                                                }
+
+                                                MouseArea {
+                                                    id: updBtnMa
+                                                    z: 10
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (win.updateStatus === "update_available") {
+                                                            Qt.openUrlExternally(win.releaseUrl)
+                                                        } else if (win.updateStatus !== "checking") {
+                                                            win.updateStatus = "checking"
+                                                            music.checkForUpdates()
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
 
                                         MouseArea {
                                             id: aboutMa
+                                            enabled: false
+                                            visible: false
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: Qt.openUrlExternally("https://github.com/")
+                                            onClicked: {}
                                         }
                                     }
                                 }

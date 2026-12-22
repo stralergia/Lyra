@@ -1299,10 +1299,22 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 # --- End LocalStreamProxy ---
 
+CURRENT_VERSION = "1.0.3"
+GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
+
+def _parse_ver(v: str):
+    cleaned = v.strip().lstrip("vV")
+    parts = []
+    for p in cleaned.split("."):
+        digits = "".join(ch for ch in p if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
 class MusicBackend(QObject):
     sectionsChanged = Signal()
     tracksChanged = Signal()
     playlistsChanged = Signal()
+    updateCheckFinished = Signal(str, str, str)
     searchSuggestionsChanged = Signal()
     searchFilterChanged = Signal()
     queueChanged = Signal()
@@ -1315,6 +1327,34 @@ class MusicBackend(QObject):
     _authStateReady = Signal(bool, str)
     playlistOpened = Signal(str, str)
     currentPlaylistChanged = Signal()
+
+
+    @Slot()
+    def checkForUpdates(self):
+        def _worker():
+            import json
+            import urllib.request
+            try:
+                req = urllib.request.Request(
+                    GITHUB_RELEASES_API,
+                    headers={"User-Agent": f"Lyra/{CURRENT_VERSION}"},
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                tag = data.get("tag_name", "").strip()
+                html_url = data.get("html_url", "https://github.com/stralergia/Lyra/releases")
+                if not tag:
+                    self.updateCheckFinished.emit("error", "", html_url)
+                    return
+                if _parse_ver(tag) > _parse_ver(CURRENT_VERSION):
+                    self.updateCheckFinished.emit("update_available", tag, html_url)
+                else:
+                    self.updateCheckFinished.emit("up_to_date", tag, html_url)
+            except Exception as e:
+                print(f"[LYRA] Update check failed: {e}", flush=True)
+                self.updateCheckFinished.emit("error", "", "https://github.com/stralergia/Lyra/releases")
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def __init__(self):
         super().__init__()

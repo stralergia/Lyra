@@ -314,7 +314,7 @@ Image {
                             Layout.preferredHeight: 32
                             radius: 16
                             color: win.showSettings ? win.cPrimary : (gearMa.containsMouse ? win.cSurfaceHigh : "transparent")
-                            Behavior on color { ColorAnimation { duration: 2000 } }
+                            Behavior on color { ColorAnimation { duration: 200 } }
 
 Image {
                                 anchors.centerIn: parent
@@ -360,7 +360,7 @@ Image {
                             radius: 19
                             property bool isActive: win.activeTab === modelData.name
                             color: isActive ? win.cPrimary : (ma.containsMouse ? win.cSurfaceHigh : "transparent")
-                            Behavior on color { ColorAnimation { duration: 2000 } }
+                            Behavior on color { ColorAnimation { duration: 200 } }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -528,7 +528,7 @@ Image {
                             radius: 17
                             color: (win.navIndex > 0 && backMa.containsMouse) ? win.cSurfaceHigh : "transparent"
                             opacity: win.navIndex > 0 ? 1.0 : 0.3
-                            Behavior on color { ColorAnimation { duration: 2000 } }
+                            Behavior on color { ColorAnimation { duration: 200 } }
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
@@ -560,7 +560,7 @@ Image {
                             radius: 17
                             color: (win.navIndex + 1 < win.navHistory.length && fwdMa.containsMouse) ? win.cSurfaceHigh : "transparent"
                             opacity: (win.navIndex + 1 < win.navHistory.length) ? 1.0 : 0.3
-                            Behavior on color { ColorAnimation { duration: 2000 } }
+                            Behavior on color { ColorAnimation { duration: 200 } }
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
@@ -653,7 +653,7 @@ Image {
                             Layout.preferredHeight: 32
                             radius: 16
                             color: music.isCurrentPlaylistSaved ? win.cSurfaceHigh : win.cPrimary
-                            Behavior on color { ColorAnimation { duration: 2000 } }
+                            Behavior on color { ColorAnimation { duration: 200 } }
                             Text {
                                 anchors.centerIn: parent
                                 text: music.isCurrentPlaylistSaved ? "✓ Saved" : "+ Save"
@@ -918,7 +918,7 @@ Image {
                                     height: 172
                                     radius: 14
                                     color: hma.containsMouse ? win.cSurfaceHigh : win.cSurface
-                                    Behavior on color { ColorAnimation { duration: 2000 } }
+                                    Behavior on color { ColorAnimation { duration: 200 } }
 
                                     Column {
                                         anchors.fill: parent
@@ -994,7 +994,7 @@ Image {
                                 anchors.margins: 6
                                 radius: 14
                                 color: plCardMa.containsMouse ? win.cSurfaceHigh : win.cSurface
-                                Behavior on color { ColorAnimation { duration: 2000 } }
+                                Behavior on color { ColorAnimation { duration: 200 } }
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -1442,13 +1442,13 @@ Image {
                                     Rectangle {
                                         width: 44; height: 24; radius: 12
                                         color: theme.transparency ? theme.col("primary", "#7fb5e6") : Qt.rgba(0.5, 0.5, 0.5, 0.30)
-                                        Behavior on color { ColorAnimation { duration: 2000 } }
+                                        Behavior on color { ColorAnimation { duration: 200 } }
                                         Rectangle {
                                             width: 18; height: 18; radius: 9
                                             color: "#ffffff"
                                             y: 3
                                             x: theme.transparency ? 23 : 3
-                                            Behavior on x { NumberAnimation { duration: 2000 } }
+                                            Behavior on x { NumberAnimation { duration: 200 } }
                                         }
                                         MouseArea {
                                             anchors.fill: parent
@@ -1760,7 +1760,7 @@ Image {
                                 anchors.margins: 4
                                 radius: 14
                                 color: tma.containsMouse ? win.cSurfaceHigh : win.cSurface
-                                Behavior on color { ColorAnimation { duration: 2000 } }
+                                Behavior on color { ColorAnimation { duration: 200 } }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -1944,7 +1944,7 @@ Image {
 
                         onActiveIdxChanged: {
                             if (hasSynced && activeIdx >= 0) {
-                                syncedList.positionViewAtIndex(activeIdx, ListView.Center)
+                                syncedList.currentIndex = activeIdx
                             }
                         }
 
@@ -1955,7 +1955,11 @@ Image {
                             clip: true
                             spacing: 10
                             model: lyricsContainer.hasSynced ? music.lyricsLines : []
-                            highlightMoveDuration: 250
+                            highlightMoveDuration: 70
+                            preferredHighlightBegin: height * 0.42
+                            preferredHighlightEnd: height * 0.58
+                            highlightRangeMode: ListView.StrictlyEnforceRange
+                            snapMode: ListView.NoSnap
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
                             delegate: Rectangle {
@@ -1970,8 +1974,8 @@ Image {
                                 scale: isActive ? 1.02 : 1.0
                                 transformOrigin: Item.Left
 
-                                Behavior on color { ColorAnimation { duration: 2000 } }
-                                Behavior on scale { NumberAnimation { duration: 2000; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 200 } }
+                                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: lyricLineText
@@ -1988,8 +1992,7 @@ Image {
                                     font.bold: parent.isActive
                                     lineHeight: 1.35
 
-                                    Behavior on opacity { NumberAnimation { duration: 2000 } }
-                                    Behavior on font.pixelSize { NumberAnimation { duration: 2000 } }
+                                    Behavior on opacity { NumberAnimation { duration: 200 } }
                                 }
 
                                 MouseArea {
@@ -2326,8 +2329,8 @@ visible: !win.showLyrics
 
                         SequentialAnimation {
                             id: heartPulse
-                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.32; duration: 2000; easing.type: Easing.OutCubic }
-                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.0; duration: 2000; easing.type: Easing.OutBack }
+                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.32; duration: 150; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.0; duration: 200; easing.type: Easing.OutBack }
                         }
 
                         MouseArea {

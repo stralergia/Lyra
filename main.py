@@ -1442,7 +1442,7 @@ class MusicBackend(QObject):
         self._load_cache()
 
         self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(400)
+        self._poll_timer.setInterval(150)
         self._poll_timer.timeout.connect(self._poll_mpv)
         self._mpris_last_len = -1
         self._mpris_sync_timer = QTimer(self)

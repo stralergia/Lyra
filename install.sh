@@ -119,6 +119,7 @@ if [[ $SKIP_BUILD -eq 0 ]]; then
         --name lyra \
         --add-data "ui:ui" \
         --add-data "assets:assets" \
+        --add-data "auth_webkit.py:." \
         --collect-all ytmusicapi \
         --collect-all pytubefix \
         main.py

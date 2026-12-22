@@ -1,4 +1,4 @@
 ## v1.0.5
-- Now Playing albüm kapağı `sourceSize`, `mipmap`, `smooth` ve yüksek çözünürlüklü thumbnail URL eşlemesiyle netleştirildi.
-- Alt ilerleme çubuğuna (`waveBar`) akış animasyonu ve `Shape.CurveRenderer` tabanlı dalga geçişi eklendi.
-- Playlist kapaklarının görünümü ve ölçeklemesi doğrulandı.
+- Sharpened the Now Playing album artwork using `sourceSize`, `mipmap`, `smooth`, and high-resolution thumbnail URL mapping.
+- Added flow animation and a `Shape.CurveRenderer`-based wave transition to the bottom progress bar (`waveBar`).
+- Verified the appearance and scaling of playlist covers.

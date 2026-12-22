@@ -1,76 +1,170 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN_DIR="$HOME/.local/bin"
-DESKTOP_DIR="$HOME/.local/share/applications"
-BIN_PATH="$BIN_DIR/lyra"
-DESKTOP_PATH="$DESKTOP_DIR/lyra.desktop"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PREFIX="${HOME}/.local"
+APP_DIR=""
+INSTALL_DEPS=1
+SKIP_BUILD=0
+ACTION="install"
 
-if [[ "${1:-}" == "--uninstall" ]]; then
-    rm -f "$BIN_PATH" "$DESKTOP_PATH"
-    echo "Lyra launcher and desktop entry removed."
+usage() {
+    cat <<'USAGE'
+Lyra native installer
+
+Usage:
+  ./install.sh [options]
+
+Options:
+  --prefix DIR     Install prefix (default: ~/.local)
+  --system         Install system-wide into /usr/local (app in /opt/lyra)
+  --skip-build     Reuse existing dist/lyra build without rebuilding
+  --no-deps        Do not install/update pip dependencies
+  --uninstall      Remove installed Lyra files
+  -h, --help       Show this help message
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --prefix)
+            [[ $# -ge 2 ]] || { echo "Error: --prefix requires a directory" >&2; exit 2; }
+            PREFIX="$2"
+            shift 2
+            ;;
+        --system)
+            PREFIX="/usr/local"
+            APP_DIR="/opt/lyra"
+            shift
+            ;;
+        --skip-build)
+            SKIP_BUILD=1
+            shift
+            ;;
+        --no-deps)
+            INSTALL_DEPS=0
+            shift
+            ;;
+        --uninstall)
+            ACTION="uninstall"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+[[ -n "$APP_DIR" ]] || APP_DIR="${PREFIX%/}/share/lyra-app"
+BIN_PATH="${PREFIX%/}/bin/lyra"
+DESKTOP_FILE="${PREFIX%/}/share/applications/lyra.desktop"
+ICON_DIR="${PREFIX%/}/share/icons/hicolor/scalable/apps"
+
+run_install_cmd() {
+    local target_dir
+    target_dir="$(dirname -- "$1")"
+    if [[ -w "$PREFIX" || -w "$target_dir" || $EUID -eq 0 ]]; then
+        shift
+        "$@"
+    else
+        echo "==> Elevated permissions required; invoking sudo..."
+        shift
+        sudo "$@"
+    fi
+}
+
+refresh_desktop_caches() {
+    local appdir="${PREFIX%/}/share/applications"
+    local icondir="${PREFIX%/}/share/icons/hicolor"
+    if command -v update-desktop-database >/dev/null 2>&1 && [[ -d "$appdir" ]]; then
+        update-desktop-database "$appdir" >/dev/null 2>&1 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [[ -d "$icondir" ]]; then
+        gtk-update-icon-cache -f -t "$icondir" >/dev/null 2>&1 || true
+    fi
+}
+
+if [[ "$ACTION" == "uninstall" ]]; then
+    echo "==> Uninstalling Lyra from ${PREFIX}..."
+    run_install_cmd "$BIN_PATH" rm -f "$BIN_PATH" "$DESKTOP_FILE"
+    run_install_cmd "$APP_DIR" rm -rf "$APP_DIR"
+    run_install_cmd "$ICON_DIR" rm -f "${ICON_DIR}/lyra.svg" "${ICON_DIR}/lyra.png"
+    refresh_desktop_caches
+    echo "==> Uninstall complete."
     exit 0
 fi
 
-# Check for python3
-command -v python3 >/dev/null 2>&1 || { echo "Error: python3 is required."; exit 1; }
+cd "$SCRIPT_DIR"
 
-# Create venv inheriting system site-packages (reuses system PySide6, gi, dbus if present)
-if [[ ! -d "$APP_DIR/.venv" ]]; then
-    echo "Creating virtual environment in $APP_DIR/.venv ..."
-    python3 -m venv --system-site-packages "$APP_DIR/.venv"
-fi
-
-# Install dependencies if requirements.txt exists
-if [[ -f "$APP_DIR/requirements.txt" ]]; then
-    echo "Installing Python dependencies..."
-    if [[ -x "$APP_DIR/.venv/bin/pip" ]]; then if [[ -x "$APP_DIR/.venv/bin/pip" ]]; then "$APP_DIR/.venv/bin/pip" install --upgrade pip -q; fi; fi
-    if "$APP_DIR/.venv/bin/python" -c "import PySide6.QtCore, PySide6.QtQml, PySide6.QtQuick" >/dev/null 2>&1; then
-        echo "System PySide6 found; skipping PySide6-Essentials download."
-        grep -viE '^PySide6' "$APP_DIR/requirements.txt" | "$APP_DIR/.venv/bin/pip" install -r /dev/stdin
-    else
-        "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+if [[ $SKIP_BUILD -eq 0 ]]; then
+    if [[ ! -d ".venv" ]]; then
+        echo "==> Creating virtual environment (.venv)..."
+        python3 -m venv .venv
     fi
+
+    if [[ $INSTALL_DEPS -eq 1 ]]; then
+        echo "==> Installing dependencies & PyInstaller..."
+        [[ -f "requirements.txt" ]] && .venv/bin/pip install -r requirements.txt
+        .venv/bin/pip install PySide6-Addons pyinstaller
+    fi
+
+    echo "==> Building Lyra native binary (PyInstaller --onedir)..."
+    .venv/bin/pyinstaller --noconfirm --onedir --windowed \
+        --name lyra \
+        --add-data "ui:ui" \
+        --add-data "assets:assets" \
+        --collect-all ytmusicapi \
+        --collect-all pytubefix \
+        main.py
 fi
 
-# Use system Node.js instead of the 202 MB nodejs-wheel-binaries package if available
-if command -v node >/dev/null 2>&1; then
-    NODE_BIN="$(command -v node)"
-    SITE_PKG="$("$APP_DIR/.venv/bin/python" -c 'import site; print(site.getsitepackages()[0])')"
-    rm -rf "$SITE_PKG/nodejs_wheel"
-    mkdir -p "$SITE_PKG/nodejs_wheel"
-    touch "$SITE_PKG/nodejs_wheel/__init__.py"
-    cat << SHIM > "$SITE_PKG/nodejs_wheel/executable.py"
-ROOT_DIR = "/usr"
-def node(*args, **kwargs):
-    import subprocess
-    return subprocess.run(["$NODE_BIN", *args], **kwargs)
-SHIM
-    echo "System Node.js found ($NODE_BIN); using lightweight nodejs_wheel shim."
+if [[ ! -x "${SCRIPT_DIR}/dist/lyra/lyra" ]]; then
+    echo "Error: ${SCRIPT_DIR}/dist/lyra/lyra not found. Run without --skip-build." >&2
+    exit 1
 fi
 
-# Create launcher in ~/.local/bin/lyra
-mkdir -p "$BIN_DIR"
-cat << LAUNCHER > "$BIN_PATH"
-#!/bin/sh
-cd "$APP_DIR" || exit 1
-exec "$APP_DIR/.venv/bin/python" "$APP_DIR/main.py" "\$@"
-LAUNCHER
-chmod +x "$BIN_PATH"
+echo "==> Installing Lyra into ${APP_DIR}..."
+run_install_cmd "$APP_DIR" mkdir -p "$APP_DIR" "${PREFIX%/}/bin" "${PREFIX%/}/share/applications" "$ICON_DIR"
+run_install_cmd "$APP_DIR" rm -rf "${APP_DIR:?}/"*
+run_install_cmd "$APP_DIR" cp -a "${SCRIPT_DIR}/dist/lyra/." "$APP_DIR/"
+run_install_cmd "$BIN_PATH" ln -sfn "${APP_DIR}/lyra" "$BIN_PATH"
 
-# Create desktop entry
-mkdir -p "$DESKTOP_DIR"
-cat << DESKTOP > "$DESKTOP_PATH"
+# Icon installation (svg veya png hangisi varsa)
+ICON_NAME="lyra"
+if [[ -f "${SCRIPT_DIR}/assets/lyra.svg" ]]; then
+    run_install_cmd "$ICON_DIR" cp -f "${SCRIPT_DIR}/assets/lyra.svg" "${ICON_DIR}/lyra.svg"
+elif [[ -f "${SCRIPT_DIR}/assets/lyra.png" ]]; then
+    run_install_cmd "$ICON_DIR" cp -f "${SCRIPT_DIR}/assets/lyra.png" "${ICON_DIR}/lyra.png"
+fi
+
+echo "==> Creating desktop entry at ${DESKTOP_FILE}..."
+TMP_DESKTOP="$(mktemp)"
+cat <<DESKTOP > "$TMP_DESKTOP"
 [Desktop Entry]
 Name=Lyra
 Comment=Lightweight YouTube Music desktop client
-Exec=$BIN_PATH
-Icon=$APP_DIR/assets/lyra.png
+Exec=${BIN_PATH}
+Icon=${ICON_NAME}
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Music;Player;
 StartupWMClass=lyra
 DESKTOP
+run_install_cmd "$DESKTOP_FILE" cp -f "$TMP_DESKTOP" "$DESKTOP_FILE"
+rm -f "$TMP_DESKTOP"
 
-echo "Installed successfully! Run 'lyra' from your terminal or app launcher."
+refresh_desktop_caches
+
+echo ""
+echo "Lyra installed successfully!"
+echo "  Binary:  ${BIN_PATH} -> ${APP_DIR}/lyra"
+echo "  Desktop: ${DESKTOP_FILE}"
+if [[ ":${PATH}:" != *":${PREFIX%/}/bin:"* ]]; then
+    echo "Note: add ${PREFIX%/}/bin to your PATH to launch 'lyra' directly from any shell."
+fi

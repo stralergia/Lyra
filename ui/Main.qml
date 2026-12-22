@@ -311,39 +311,19 @@ ApplicationWindow {
                             color: win.showSettings ? win.cPrimary : (gearMa.containsMouse ? win.cSurfaceHigh : "transparent")
                             Behavior on color { ColorAnimation { duration: 150 } }
 
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+Image {
                                 anchors.centerIn: parent
                                 width: 18
                                 height: 18
+                                sourceSize: Qt.size(54, 54)
+                                smooth: true
+                                mipmap: true
                                 property color c: win.showSettings ? win.cOnPrimary : (gearMa.containsMouse ? win.cOnSurface : win.cMuted)
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    var cx = width / 2, cy = height / 2
-                                    ctx.fillStyle = c
-                                    // Dişliler
-                                    for (var i = 0; i < 8; i++) {
-                                        ctx.save()
-                                        ctx.translate(cx, cy)
-                                        ctx.rotate(i * Math.PI / 4)
-                                        ctx.fillRect(-1.7, -8.2, 3.4, 3.2)
-                                        ctx.restore()
-                                    }
-                                    // Ana gövde
-                                    ctx.beginPath()
-                                    ctx.arc(cx, cy, 5.8, 0, Math.PI * 2)
-                                    ctx.fill()
-                                    // Orta delik
-                                    ctx.globalCompositeOperation = "destination-out"
-                                    ctx.beginPath()
-                                    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2)
-                                    ctx.fill()
-                                    ctx.globalCompositeOperation = "source-over"
-                                }
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="' + c + '">' +
+                                    '<path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.14 7.14 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.13.22.39.31.59.22l2.39-.96c.49.37 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/>' +
+                                    '</svg>'
+                                )
                             }
 
                             MouseArea {

@@ -13,9 +13,8 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     exit 0
 fi
 
-# Check for python3 and mpv
+# Check for python3
 command -v python3 >/dev/null 2>&1 || { echo "Error: python3 is required."; exit 1; }
-command -v mpv >/dev/null 2>&1 || echo "Warning: 'mpv' not found in PATH. Install it for audio playback."
 
 # Create venv inheriting system site-packages (reuses system PySide6, gi, dbus if present)
 if [[ ! -d "$APP_DIR/.venv" ]]; then

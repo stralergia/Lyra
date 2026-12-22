@@ -2,14 +2,13 @@
 pkgname=lyra-git
 pkgver=1.0.2.r2.g1137b04
 pkgrel=1
-pkgdesc="A lightweight, native YouTube Music desktop client built with Python, Qt 6 / QML, and mpv"
+pkgdesc="A lightweight, native YouTube Music desktop client built with Python, Qt 6 / QML, and QtMultimedia"
 arch=('any')
 url="https://github.com/stralergia/Lyra"
 license=('GPL-3.0-or-later')
 depends=(
     'python'
     'pyside6'
-    'mpv'
     'python-dbus'
     'python-requests'
     'python-ytmusicapi'

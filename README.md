@@ -1,6 +1,6 @@
 # Lyra
 
-A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6 / QML**, and **mpv**. Designed to run cleanly across any Wayland compositor or X11 desktop environment with live **Caelestia Shell** theming and full MPRIS2 integration.
+A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6 / QML**, and **QtMultimedia** (`QMediaPlayer`). Designed to run cleanly across any Wayland compositor or X11 desktop environment with live **Caelestia Shell** theming and full MPRIS2 integration.
 
 ![Lyra preview](https://github.com/user-attachments/assets/1c5e2d06-13af-49a3-8ecb-315308fe7a45)
 
@@ -20,9 +20,9 @@ A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6
 
 Lyra uses the system-native WebKit2 engine for sign-in (avoiding Chromium/WebEngine bloat) and optionally reuses system Node.js for `pytubefix`.
 
-- **Arch / CachyOS:** `sudo pacman -S mpv python-gobject webkit2gtk-4.1 nodejs`
-- **Debian / Ubuntu:** `sudo apt install mpv python3-gi gir1.2-webkit2-4.1 nodejs`
-- **Fedora:** `sudo dnf install mpv python3-gobject webkit2gtk4.1 nodejs`
+- **Arch / CachyOS:** `sudo pacman -S python-gobject webkit2gtk-4.1 nodejs`
+- **Debian / Ubuntu:** `sudo apt install python3-gi gir1.2-webkit2-4.1 nodejs`
+- **Fedora:** `sudo dnf install python3-gobject webkit2gtk4.1 nodejs`
 
 ### Install (User, `~/.local` — Recommended)
 
@@ -69,6 +69,6 @@ lyra
 
 - **[Caelestia Shell](https://github.com/caelestia-dots/shell)** (`GPL-3.0`): Dynamic color scheme format (`scheme.json`) and desktop media/lyrics integration.
 - **ytmusicapi & pytubefix**: Unofficial YouTube Music catalog API and fast audio stream extraction.
-- **System & Python Libraries**: PySide6 / Qt 6 (`LGPL-3.0` / `GPL-3.0`), `mpv` (`GPL-2.0+` / `LGPL-2.1+`), `dbus-python` (`MIT`), and `requests` (`Apache-2.0`).
+- **System & Python Libraries**: PySide6 / Qt 6 (`LGPL-3.0` / `GPL-3.0`), `dbus-python` (`MIT`), and `requests` (`Apache-2.0`).
 
 > **Disclaimer:** Lyra is an unofficial desktop client for YouTube Music and is not affiliated with, endorsed by, or connected to Google or YouTube.

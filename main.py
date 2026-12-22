@@ -6,6 +6,7 @@ QSurfaceFormat.setDefaultFormat(_fmt)
 
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from PySide6.QtCore import QMetaObject, Qt, QUrl
+from player_qt import QtAudioPlayer
 import time
 import json
 import os
@@ -889,7 +890,7 @@ def try_start_mpris(backend):
                             return
                     mpv_cmd = getattr(backend, "_mpv_cmd", None)
                     if callable(mpv_cmd):
-                        mpv_cmd(["seek", sec, "relative"])
+                        backend._qt_player.seek_relative(sec)
                 _run_ui(_cb)
 
             @dbus.service.method(PLAYER_IFACE, in_signature="ox")
@@ -903,7 +904,7 @@ def try_start_mpris(backend):
                             return
                     mpv_cmd = getattr(backend, "_mpv_cmd", None)
                     if callable(mpv_cmd):
-                        mpv_cmd(["seek", sec, "absolute"])
+                        backend._qt_player.seek_absolute(sec)
                 _run_ui(_cb)
 
             @dbus.service.signal(PLAYER_IFACE, signature="x")
@@ -1056,6 +1057,7 @@ class MusicBackend(QObject):
     queueChanged = Signal()
     statusChanged = Signal()
     nowPlayingChanged = Signal()
+    _playUrlSig = Signal(str)
     lyricsChanged = Signal()
     positionChanged = Signal()
     authChanged = Signal()
@@ -1103,6 +1105,13 @@ class MusicBackend(QObject):
         self._is_playing = False
         self._current = {"title": "No track selected", "artist": "Lyra", "videoId": "", "thumb": "", "liked": False}
         self._mpv_proc = None
+        self._qt_player = QtAudioPlayer(self, volume=85)
+        self._playUrlSig.connect(self._qt_player.play_url)
+        self._qt_player.playbackEnded.connect(self._on_track_end)
+        self._qt_retry_count = 0
+        self._qt_retry_vid = ""
+        self._qt_player.playbackError.connect(self._on_qt_playback_error)
+        self._qt_player.playbackReady.connect(self._on_qt_playback_ready)
         if False:
             pass
         self._ytdl_proc = None
@@ -1125,6 +1134,7 @@ class MusicBackend(QObject):
         self._shuffle = False
         self._repeat = False
 
+        self._qt_player.set_volume(self._volume)
         self._load_cache()
 
         self._poll_timer = QTimer(self)
@@ -1896,35 +1906,39 @@ class MusicBackend(QObject):
             })();
             """
             return
-        if not self._mpv_proc:
+        if not self._qt_player.is_active:
             return
-        if self._mpv_proc.poll() is not None:
-            self._mpv_proc = None
-            self._ytdl_proc = None
-            if self._position > 2:
-                self._on_track_end()
-            else:
-                self._is_playing = False
-                self.positionChanged.emit()
+        self._position = self._qt_player.position_sec
+        self._duration = self._qt_player.duration_sec
+        playing = not self._qt_player.is_paused
+        if playing != self._is_playing:
+            self._is_playing = playing
             self.nowPlayingChanged.emit()
+        self.positionChanged.emit()
+
+    def _on_qt_playback_ready(self):
+        if self._qt_retry_count > 0:
+            print(f"[LYRA] Oynatma stabilize oldu, retry sayaci sifirlandi ({self._current.get('videoId', '')})", flush=True)
+        self._qt_retry_count = 0
+
+    def _on_qt_playback_error(self, msg: str):
+        vid = self._current.get("videoId", "")
+        print(f"[LYRA] QtAudioPlayer hata ({vid}): {msg}", flush=True)
+        if not vid:
             return
-        p = self._mpv_cmd(["get_property", "time-pos"])
-        d = self._mpv_cmd(["get_property", "duration"])
-        pa = self._mpv_cmd(["get_property", "pause"])
-        changed = False
-        if p and "data" in p and p["data"] is not None:
-            self._position = float(p["data"])
-            changed = True
-        if d and "data" in d and d["data"] is not None:
-            self._duration = float(d["data"])
-            changed = True
-        if pa and "data" in pa and pa["data"] is not None:
-            playing = not bool(pa["data"])
-            if playing != self._is_playing:
-                self._is_playing = playing
-                self.nowPlayingChanged.emit()
-        if changed:
-            self.positionChanged.emit()
+        if self._qt_retry_vid != vid:
+            self._qt_retry_vid = vid
+            self._qt_retry_count = 0
+        if self._qt_retry_count >= 4:
+            print(f"[LYRA] Maksimum retry asildi: {vid}", flush=True)
+            return
+        self._qt_retry_count += 1
+        attempt = self._qt_retry_count
+        print(f"[LYRA] 0.3s sonra otomatik tekrar denenecek (deneme {attempt}/4): {vid}", flush=True)
+        cur = dict(self._current)
+        QTimer.singleShot(300, lambda c=cur, v=vid: (
+            self._play_track(c) if self._current.get("videoId") == v else None
+        ))
 
     def _on_track_end(self):
         if self._repeat and self._current.get("videoId"):
@@ -2098,31 +2112,8 @@ class MusicBackend(QObject):
                             time.sleep(0.3)
                             continue
                         print(f"[LYRA] pytubefix ({time.time()-t_fast:.2f}s, deneme {attempt}): {vid}", flush=True)
-                        _stop_all_mpv(locals().get("mpv"))
-                        mpv = subprocess.Popen(
-                            _wrap_mpv_isolated(_mpv_cmd(stream_url, is_pipe=False)),
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT,
-                            text=True,
-                            bufsize=1,
-                        )
-                        self._mpv_proc = mpv
-                        hit_err = False
-                        for line in mpv.stdout:
-                            print(line, end="", flush=True)
-                            if seq != self._play_seq or self._current.get("videoId") != vid:
-                                mpv.terminate()
-                                return
-                            if "HTTP error 403" in line or "Errors when loading file" in line:
-                                hit_err = True
-                                break
-                        if not hit_err:
-                            mpv.wait()
-                            return
-                        mpv.terminate()
-                        mpv.wait()
-                        print(f"[LYRA] pytubefix 403/hata (deneme {attempt}), 0.3s sonra tekrar...", flush=True)
-                        time.sleep(0.3)
+                        self._playUrlSig.emit(stream_url)
+                        return
                     except Exception as _e:
                         print(f"[LYRA] pytubefix hata (deneme {attempt}): {_e}", flush=True)
                         time.sleep(0.3)
@@ -2280,7 +2271,7 @@ class MusicBackend(QObject):
             return
         if self._duration > 0:
             sec = min(sec, float(self._duration))
-            self._mpv_cmd(["seek", sec, "absolute"])
+            self._qt_player.seek_absolute(sec)
             self._position = sec
             self.positionChanged.emit()
             mpris = getattr(self, "_mpris", None)
@@ -2305,7 +2296,7 @@ class MusicBackend(QObject):
             return
         if self._duration > 0:
             target = max(0.0, min(1.0, ratio)) * self._duration
-            self._mpv_cmd(["seek", target, "absolute"])
+            self._qt_player.seek_absolute(target)
             self._position = target
             self.positionChanged.emit()
             mpris = getattr(self, "_mpris", None)
@@ -2422,7 +2413,7 @@ class MusicBackend(QObject):
             self._settings_file.write_text(json.dumps(data))
         except Exception:
             pass
-        self._mpv_cmd(["set_property", "volume", self._volume])
+        self._qt_player.set_volume(self._volume)
         self.positionChanged.emit()
 
     @Slot()
@@ -2433,7 +2424,7 @@ class MusicBackend(QObject):
     @Slot()
     def toggle_repeat(self):
         self._repeat = not self._repeat
-        self._mpv_cmd(["set_property", "loop-file", "inf" if self._repeat else "no"])
+        self._qt_player.set_repeat(self._repeat)
         self.nowPlayingChanged.emit()
 
     @Slot()
@@ -2496,12 +2487,8 @@ class MusicBackend(QObject):
 
     @Slot()
     def stop_process(self):
-        if self._mpv_proc and self._mpv_proc.poll() is None:
-            self._mpv_proc.terminate()
-            try:
-                self._mpv_proc.wait(timeout=1.5)
-            except Exception:
-                self._mpv_proc.kill()
+        if hasattr(self, "_qt_player"):
+            self._qt_player.stop()
         self._mpv_proc = None
         self._ytdl_proc = None
 
@@ -2566,11 +2553,11 @@ class MusicBackend(QObject):
             self._is_playing = not self._is_playing
             self.nowPlayingChanged.emit()
             return
-        if not self._mpv_proc:
+        if not self._qt_player.is_active:
             if self._current.get("videoId"):
                 self._play_track(self._current)
             return
-        self._mpv_cmd(["cycle", "pause"])
+        self._qt_player.toggle_pause()
         self._is_playing = not self._is_playing
         self.nowPlayingChanged.emit()
 

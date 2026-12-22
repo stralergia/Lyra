@@ -7,6 +7,7 @@ QSurfaceFormat.setDefaultFormat(_fmt)
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from PySide6.QtCore import QMetaObject, Qt, QUrl
 from player_qt import QtAudioPlayer
+from stream_proxy import LocalStreamProxy
 import time
 import json
 import os
@@ -1105,11 +1106,16 @@ class MusicBackend(QObject):
         self._is_playing = False
         self._current = {"title": "No track selected", "artist": "Lyra", "videoId": "", "thumb": "", "liked": False}
         self._mpv_proc = None
+        self._stream_proxy = LocalStreamProxy()
         self._qt_player = QtAudioPlayer(self, volume=85)
         self._playUrlSig.connect(self._qt_player.play_url)
         self._qt_player.playbackEnded.connect(self._on_track_end)
         self._qt_retry_count = 0
         self._qt_retry_vid = ""
+        self._qt_retry_inflight = False
+        self._qt_failed_vids = {}
+        self._qt_last_good_ts = 0.0
+        self._qt_ytdlp_tried_vids = set()
         self._qt_player.playbackError.connect(self._on_qt_playback_error)
         self._qt_player.playbackReady.connect(self._on_qt_playback_ready)
         if False:
@@ -1917,29 +1923,85 @@ class MusicBackend(QObject):
         self.positionChanged.emit()
 
     def _on_qt_playback_ready(self):
-        if self._qt_retry_count > 0:
-            print(f"[LYRA] Oynatma stabilize oldu, retry sayaci sifirlandi ({self._current.get('videoId', '')})", flush=True)
-        self._qt_retry_count = 0
-
+        import time as _t
+        self._qt_last_good_ts = _t.monotonic()
+        vid = self._current.get("videoId", "")
+        if vid and self._qt_retry_vid == vid and self._qt_retry_count > 0:
+            # Sadece akış gerçekten tutunduktan sonra sıfırla
+            pos = getattr(self._qt_player, "position_sec", 0.0) or 0.0
+            if pos >= 15.0:
+                self._qt_retry_count = 0
+                self._qt_retry_inflight = False
+                print(f"[LYRA] Oynatma stabilize oldu, retry sayaci sifirlandi ({vid})", flush=True)
     def _on_qt_playback_error(self, msg: str):
+        import time as _t, subprocess
         vid = self._current.get("videoId", "")
         print(f"[LYRA] QtAudioPlayer hata ({vid}): {msg}", flush=True)
         if not vid:
             return
+
+        pos = float(getattr(self._qt_player, "position_sec", 0.0) or 0.0)
+        dur = float(getattr(self._qt_player, "duration_sec", 0.0) or 0.0)
+        # 1) Şarkı sonuna çok yakınsa retry yerine doğal geçiş yap (duraklamayı azaltır)
+        if dur > 5.0 and (dur - pos) <= 3.5:
+            print(f"[LYRA] Parca sonunda hata ({pos:.1f}/{dur:.1f}s), sonraki parcaya geciliyor", flush=True)
+            self._qt_retry_inflight = False
+            self._on_track_end()
+            return
+
+        now = _t.monotonic()
+        if now < self._qt_failed_vids.get(vid, 0.0):
+            return
+
         if self._qt_retry_vid != vid:
             self._qt_retry_vid = vid
             self._qt_retry_count = 0
-        if self._qt_retry_count >= 4:
-            print(f"[LYRA] Maksimum retry asildi: {vid}", flush=True)
+            self._qt_retry_inflight = False
+
+        if hasattr(self, "_url_cache") and isinstance(self._url_cache, dict):
+            self._url_cache.pop(vid, None)
+
+        # 2) 403 / Demuxing hatasında aynı pytubefix döngüsü yerine tek sefer yt-dlp URL dene
+        if vid not in self._qt_ytdlp_tried_vids and ("403" in msg or "Demuxing" in msg or "InvalidMedia" in msg):
+            self._qt_ytdlp_tried_vids.add(vid)
+            try:
+                out = subprocess.check_output(
+                    ["/usr/bin/yt-dlp", "-f", "bestaudio[ext=m4a]/bestaudio", "-g", f"https://www.youtube.com/watch?v={vid}"],
+                    stderr=subprocess.DEVNULL,
+                    timeout=8,
+                ).decode("utf-8", errors="ignore").strip().splitlines()
+                if out:
+                    print(f"[LYRA] Tek seferlik yt-dlp URL fallback: {vid}", flush=True)
+                    self._playUrlSig.emit(out[0])
+                    return
+            except Exception as _e:
+                print(f"[LYRA] yt-dlp fallback basarisiz ({vid}): {_e}", flush=True)
+
+        if self._qt_retry_count >= 2:
+            print(f"[LYRA] Retry limiti doldu, 0'dan sarmak yerine sonraki parcaya geciliyor: {vid}", flush=True)
+            self._qt_retry_inflight = False
+            self._qt_failed_vids[vid] = now + 60.0
+            try:
+                self._qt_player.stop()
+            except Exception:
+                pass
+            self._on_track_end()
             return
+
+        if self._qt_retry_inflight:
+            return
+
+        self._qt_retry_inflight = True
         self._qt_retry_count += 1
         attempt = self._qt_retry_count
-        print(f"[LYRA] 0.3s sonra otomatik tekrar denenecek (deneme {attempt}/4): {vid}", flush=True)
         cur = dict(self._current)
-        QTimer.singleShot(300, lambda c=cur, v=vid: (
-            self._play_track(c) if self._current.get("videoId") == v else None
-        ))
 
+        def _run_retry(c=cur, v=vid):
+            self._qt_retry_inflight = False
+            if self._current.get("videoId") == v and self._qt_retry_vid == v:
+                self._play_track(c)
+
+        QTimer.singleShot(400 * attempt, _run_retry)
     def _on_track_end(self):
         if self._repeat and self._current.get("videoId"):
             self._play_track(self._current)
@@ -2112,7 +2174,8 @@ class MusicBackend(QObject):
                             time.sleep(0.3)
                             continue
                         print(f"[LYRA] pytubefix ({time.time()-t_fast:.2f}s, deneme {attempt}): {vid}", flush=True)
-                        self._playUrlSig.emit(stream_url)
+                        local_url = self._stream_proxy.register(vid, stream_url)
+                        self._playUrlSig.emit(local_url)
                         return
                     except Exception as _e:
                         print(f"[LYRA] pytubefix hata (deneme {attempt}): {_e}", flush=True)

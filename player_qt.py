@@ -28,7 +28,9 @@ class QtAudioPlayer(QObject):
     def _on_media_status(self, status):
         if status == QMediaPlayer.MediaStatus.BufferedMedia:
             self.playbackReady.emit()
-        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+            self.playbackError.emit("InvalidMedia (stream expired or 403)")
+        elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             if not self._repeat:
                 self.playbackEnded.emit()
 
@@ -37,6 +39,10 @@ class QtAudioPlayer(QObject):
             self.playbackError.emit(error_string or str(error))
 
     def play_url(self, url: str):
+        if not url:
+            self.playbackError.emit("Empty stream URL")
+            return
+        self._player.stop()
         self._player.setSource(QUrl(url))
         self._player.setLoops(QMediaPlayer.Loops.Infinite if self._repeat else 1)
         self._player.play()

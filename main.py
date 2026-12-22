@@ -1,3 +1,12 @@
+import ctypes
+import sys
+
+if sys.platform.startswith("linux"):
+    try:
+        ctypes.CDLL("libc.so.6").prctl(15, b"lyra\x00", 0, 0, 0)
+    except Exception:
+        pass
+
 from PySide6.QtGui import QSurfaceFormat
 _fmt = QSurfaceFormat()
 _fmt.setAlphaBufferSize(8)

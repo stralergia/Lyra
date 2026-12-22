@@ -1273,9 +1273,9 @@ Image {
 
                                     Repeater {
                                         model: [
-                                            { id: "caelestia", label: "Caelestia", bg: theme.dynamic_col("background") || "#14191f", side: theme.dynamic_col("surfaceContainer") || "#1d242d", accent: theme.dynamic_col("primary") || "#7fb5e6", muted: theme.dynamic_col("onSurfaceVariant") || "#58687a" },
-                                            { id: "dark",      label: "Dark",      bg: "#0e0e11", side: "#16161a", accent: win._liveAccent, muted: "#52525e" },
-                                            { id: "light",     label: "Light",     bg: "#f2f2f0", side: "#e9e9e5", accent: win._liveAccent, muted: "#8c8c96" }
+                                            { id: "caelestia", label: "Caelestia" },
+                                            { id: "dark",      label: "Dark" },
+                                            { id: "light",     label: "Light" }
                                         ]
 
                                         delegate: ColumnLayout {
@@ -1283,40 +1283,143 @@ Image {
                                             Layout.preferredWidth: 0
                                             spacing: 6
 
+                                            readonly property bool isCaelestia: modelData.id === "caelestia"
+                                            readonly property bool isDark: modelData.id === "dark"
+                                            readonly property bool isSelected: theme.preset === modelData.id
+
+                                            // Caelestia seciliyken canli win.c* property'lerini kullanir -> aninda guncellenir
+                                            readonly property color pBg: isCaelestia
+                                                ? (isSelected ? win.cBg : (theme.dynamic_col("background") || "#14191f"))
+                                                : (isDark ? "#0e0e11" : "#f2f2f0")
+                                            readonly property color pSide: isCaelestia
+                                                ? (isSelected ? win.cSurface : (theme.dynamic_col("surfaceContainer") || "#1d242d"))
+                                                : (isDark ? "#16161a" : "#e7e7e2")
+                                            readonly property color pAccent: isCaelestia
+                                                ? (isSelected ? win.cPrimary : (theme.dynamic_col("primary") || "#7fb5e6"))
+                                                : win._liveAccent
+                                            readonly property color pMuted: isCaelestia
+                                                ? (isSelected ? win.cMuted : (theme.dynamic_col("onSurfaceVariant") || "#58687a"))
+                                                : (isDark ? "#52525e" : "#9c9ca6")
+
                                             Rectangle {
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 68
-                                                radius: 10
-                                                color: modelData.bg
-                                                border.width: theme.preset === modelData.id ? 2 : 1
-                                                border.color: theme.preset === modelData.id ? modelData.accent : Qt.rgba(0.5, 0.5, 0.5, 0.25)
+                                                Layout.preferredHeight: 92
+                                                radius: 11
+                                                color: pBg
+                                                clip: true
+                                                border.width: isSelected ? 2 : 1
+                                                border.color: isSelected ? pAccent : Qt.rgba(0.5, 0.5, 0.5, 0.22)
 
-                                                RowLayout {
+                                                ColumnLayout {
                                                     anchors.fill: parent
-                                                    spacing: 0
+                                                    anchors.margins: 6
+                                                    spacing: 5
 
-                                                    Rectangle {
-                                                        Layout.preferredWidth: 24
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
                                                         Layout.fillHeight: true
-                                                        radius: 9
-                                                        color: modelData.side
+                                                        spacing: 5
+
+                                                        // Mini Sidebar
+                                                        Rectangle {
+                                                            Layout.preferredWidth: 30
+                                                            Layout.fillHeight: true
+                                                            radius: 6
+                                                            color: pSide
+
+                                                            ColumnLayout {
+                                                                anchors.fill: parent
+                                                                anchors.margins: 5
+                                                                spacing: 4
+
+                                                                Rectangle { Layout.fillWidth: true; height: 7; radius: 3.5; color: pAccent }
+                                                                Rectangle { Layout.preferredWidth: 16; height: 3; radius: 1.5; color: pMuted; opacity: 0.7 }
+                                                                Rectangle { Layout.preferredWidth: 12; height: 3; radius: 1.5; color: pMuted; opacity: 0.45 }
+                                                                Rectangle { Layout.preferredWidth: 18; height: 3; radius: 1.5; color: pMuted; opacity: 0.45 }
+                                                                Item { Layout.fillHeight: true }
+                                                            }
+                                                        }
+
+                                                        // Mini Center Feed
                                                         ColumnLayout {
-                                                            anchors.centerIn: parent
-                                                            spacing: 4
-                                                            Rectangle { width: 10; height: 3; radius: 1.5; color: modelData.muted }
-                                                            Rectangle { width: 8; height: 3; radius: 1.5; color: modelData.muted }
-                                                            Rectangle { width: 10; height: 3; radius: 1.5; color: modelData.muted }
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            spacing: 5
+
+                                                            // Mini Search Bar
+                                                            Rectangle {
+                                                                Layout.fillWidth: true
+                                                                height: 9
+                                                                radius: 4.5
+                                                                color: pSide
+                                                                Rectangle {
+                                                                    width: 24; height: 3; radius: 1.5
+                                                                    anchors.verticalCenter: parent.verticalCenter
+                                                                    anchors.left: parent.left; anchors.leftMargin: 5
+                                                                    color: pMuted; opacity: 0.5
+                                                                }
+                                                            }
+
+                                                            // Mini Card Grid
+                                                            RowLayout {
+                                                                Layout.fillWidth: true
+                                                                Layout.fillHeight: true
+                                                                spacing: 4
+
+                                                                Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 5; color: pSide
+                                                                    Rectangle { anchors.fill: parent; anchors.margins: 3; anchors.bottomMargin: 10; radius: 3; color: pAccent; opacity: 0.8 }
+                                                                    Rectangle { width: 16; height: 3; radius: 1.5; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; anchors.left: parent.left; anchors.leftMargin: 3; color: pMuted; opacity: 0.7 }
+                                                                }
+                                                                Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 5; color: pSide
+                                                                    Rectangle { anchors.fill: parent; anchors.margins: 3; anchors.bottomMargin: 10; radius: 3; color: pMuted; opacity: 0.35 }
+                                                                    Rectangle { width: 14; height: 3; radius: 1.5; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; anchors.left: parent.left; anchors.leftMargin: 3; color: pMuted; opacity: 0.5 }
+                                                                }
+                                                                Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 5; color: pSide
+                                                                    Rectangle { anchors.fill: parent; anchors.margins: 3; anchors.bottomMargin: 10; radius: 3; color: pMuted; opacity: 0.25 }
+                                                                    Rectangle { width: 18; height: 3; radius: 1.5; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; anchors.left: parent.left; anchors.leftMargin: 3; color: pMuted; opacity: 0.5 }
+                                                                }
+                                                            }
+                                                        }
+
+                                                        // Mini Now Playing
+                                                        Rectangle {
+                                                            Layout.preferredWidth: 32
+                                                            Layout.fillHeight: true
+                                                            radius: 6
+                                                            color: pSide
+
+                                                            ColumnLayout {
+                                                                anchors.fill: parent
+                                                                anchors.margins: 4
+                                                                spacing: 3
+
+                                                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 24; radius: 4; color: pAccent; opacity: 0.65 }
+                                                                Rectangle { Layout.fillWidth: true; height: 3; radius: 1.5; color: pMuted; opacity: 0.7 }
+                                                                Rectangle { Layout.preferredWidth: 16; height: 3; radius: 1.5; color: pMuted; opacity: 0.4 }
+                                                                Item { Layout.fillHeight: true }
+                                                            }
                                                         }
                                                     }
 
-                                                    Item {
+                                                    // Mini Bottom Player Bar
+                                                    Rectangle {
                                                         Layout.fillWidth: true
-                                                        Layout.fillHeight: true
+                                                        height: 11
+                                                        radius: 5.5
+                                                        color: pSide
+
                                                         RowLayout {
-                                                            anchors.centerIn: parent
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 6
+                                                            anchors.rightMargin: 6
                                                             spacing: 5
-                                                            Rectangle { width: 16; height: 16; radius: 4; color: modelData.accent }
-                                                            Rectangle { width: 16; height: 16; radius: 4; color: modelData.muted; opacity: 0.45 }
+
+                                                            Rectangle { width: 16; height: 3; radius: 1.5; color: pMuted; opacity: 0.6 }
+                                                            Rectangle {
+                                                                Layout.fillWidth: true; height: 3; radius: 1.5; color: pMuted; opacity: 0.25
+                                                                Rectangle { width: parent.width * 0.45; height: 3; radius: 1.5; color: pAccent }
+                                                            }
+                                                            Rectangle { width: 6; height: 6; radius: 3; color: pAccent }
                                                         }
                                                     }
                                                 }
@@ -1331,8 +1434,8 @@ Image {
                                             Text {
                                                 text: modelData.label
                                                 font.pixelSize: 12
-                                                font.bold: theme.preset === modelData.id
-                                                color: theme.preset === modelData.id ? win.cOnSurface : win.cMuted
+                                                font.bold: isSelected
+                                                color: isSelected ? win.cOnSurface : win.cMuted
                                                 Layout.alignment: Qt.AlignHCenter
                                                 elide: Text.ElideRight
                                             }

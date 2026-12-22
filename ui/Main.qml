@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
@@ -313,7 +314,7 @@ Image {
                             Layout.preferredHeight: 32
                             radius: 16
                             color: win.showSettings ? win.cPrimary : (gearMa.containsMouse ? win.cSurfaceHigh : "transparent")
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on color { ColorAnimation { duration: 2000 } }
 
 Image {
                                 anchors.centerIn: parent
@@ -359,7 +360,7 @@ Image {
                             radius: 19
                             property bool isActive: win.activeTab === modelData.name
                             color: isActive ? win.cPrimary : (ma.containsMouse ? win.cSurfaceHigh : "transparent")
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on color { ColorAnimation { duration: 2000 } }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -527,11 +528,11 @@ Image {
                             radius: 17
                             color: (win.navIndex > 0 && backMa.containsMouse) ? win.cSurfaceHigh : "transparent"
                             opacity: win.navIndex > 0 ? 1.0 : 0.3
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on color { ColorAnimation { duration: 2000 } }
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 anchors.centerIn: parent
                                 width: 14; height: 14
                                 property color c: win.cOnSurface
@@ -559,11 +560,11 @@ Image {
                             radius: 17
                             color: (win.navIndex + 1 < win.navHistory.length && fwdMa.containsMouse) ? win.cSurfaceHigh : "transparent"
                             opacity: (win.navIndex + 1 < win.navHistory.length) ? 1.0 : 0.3
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on color { ColorAnimation { duration: 2000 } }
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 anchors.centerIn: parent
                                 width: 14; height: 14
                                 property color c: win.cOnSurface
@@ -652,7 +653,7 @@ Image {
                             Layout.preferredHeight: 32
                             radius: 16
                             color: music.isCurrentPlaylistSaved ? win.cSurfaceHigh : win.cPrimary
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on color { ColorAnimation { duration: 2000 } }
                             Text {
                                 anchors.centerIn: parent
                                 text: music.isCurrentPlaylistSaved ? "✓ Saved" : "+ Save"
@@ -917,7 +918,7 @@ Image {
                                     height: 172
                                     radius: 14
                                     color: hma.containsMouse ? win.cSurfaceHigh : win.cSurface
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                    Behavior on color { ColorAnimation { duration: 2000 } }
 
                                     Column {
                                         anchors.fill: parent
@@ -993,7 +994,7 @@ Image {
                                 anchors.margins: 6
                                 radius: 14
                                 color: plCardMa.containsMouse ? win.cSurfaceHigh : win.cSurface
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Behavior on color { ColorAnimation { duration: 2000 } }
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -1441,13 +1442,13 @@ Image {
                                     Rectangle {
                                         width: 44; height: 24; radius: 12
                                         color: theme.transparency ? theme.col("primary", "#7fb5e6") : Qt.rgba(0.5, 0.5, 0.5, 0.30)
-                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                        Behavior on color { ColorAnimation { duration: 2000 } }
                                         Rectangle {
                                             width: 18; height: 18; radius: 9
                                             color: "#ffffff"
                                             y: 3
                                             x: theme.transparency ? 23 : 3
-                                            Behavior on x { NumberAnimation { duration: 150 } }
+                                            Behavior on x { NumberAnimation { duration: 2000 } }
                                         }
                                         MouseArea {
                                             anchors.fill: parent
@@ -1759,7 +1760,7 @@ Image {
                                 anchors.margins: 4
                                 radius: 14
                                 color: tma.containsMouse ? win.cSurfaceHigh : win.cSurface
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Behavior on color { ColorAnimation { duration: 2000 } }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -1839,14 +1840,26 @@ Image {
                     Rectangle {
                         visible: music.currentTrack.thumb !== ""
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 160
+                        Layout.preferredHeight: 280
                         radius: 14
                         color: win.cPrimaryCont
                         clip: true
                         Image {
+                            id: nowPlayingImg
                             anchors.fill: parent
-                            source: music.currentTrack.thumb
+                            source: {
+                                const u = music.currentTrack.thumb || "";
+                                return u.replace(/=(w\d+-h\d+|s\d+)([^&?]*)$/, "=w1080-h1080$2");
+                            }
                             fillMode: Image.PreserveAspectCrop
+                            smooth: true
+                            mipmap: true
+                            asynchronous: true
+                            cache: true
+                            sourceSize: Qt.size(
+                                Math.max(512, Math.round(width * 2)),
+                                Math.max(512, Math.round(height * 2))
+                            )
                         }
                     }
 
@@ -1926,8 +1939,8 @@ Image {
                                 scale: isActive ? 1.02 : 1.0
                                 transformOrigin: Item.Left
 
-                                Behavior on color { ColorAnimation { duration: 180 } }
-                                Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 2000 } }
+                                Behavior on scale { NumberAnimation { duration: 2000; easing.type: Easing.OutCubic } }
 
                                 Text {
                                     id: lyricLineText
@@ -1944,8 +1957,8 @@ Image {
                                     font.bold: parent.isActive
                                     lineHeight: 1.35
 
-                                    Behavior on opacity { NumberAnimation { duration: 180 } }
-                                    Behavior on font.pixelSize { NumberAnimation { duration: 150 } }
+                                    Behavior on opacity { NumberAnimation { duration: 2000 } }
+                                    Behavior on font.pixelSize { NumberAnimation { duration: 2000 } }
                                 }
 
                                 MouseArea {
@@ -2090,77 +2103,130 @@ visible: !win.showLyrics
                     Item {
                         id: waveBar
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 16
+                        Layout.preferredHeight: 26
                         property real progress: music.duration > 0 ? Math.min(1, music.position / music.duration) : 0
+                        Behavior on progress {
+                            enabled: music.isPlaying
+                            SmoothedAnimation {
+                                velocity: 0.05
+                                duration: 250
+                            }
+                        }
 
-                        Canvas {
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
+                        Item {
                             id: waveCanvas
                             anchors.fill: parent
+                            clip: true
+
                             property real p: waveBar.progress
                             property color colActive: win.cPrimary
                             property color colTrack: win.cSurfaceHigh
-                            onPChanged: requestPaint()
-                            onColActiveChanged: requestPaint()
-                            onColTrackChanged: requestPaint()
-                            onWidthChanged: requestPaint()
+                            property real phase: 0
+                            property real amp: music.isPlaying ? 4.2 : 0
+                            readonly property real mid: height / 2
+                            readonly property real splitX: width * p
+                            readonly property real gap: 6
+                            readonly property real handleX: Math.max(6, Math.min(width - 6, splitX))
+                            readonly property real waveEnd: handleX - gap
+                            readonly property real trackStart: handleX + gap
 
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                var mid = height / 2
-                                var splitX = width * p
+                            Behavior on amp { NumberAnimation { duration: 250; easing.type: Easing.InOutQuad } }
+                            NumberAnimation on phase {
+                                from: 0
+                                to: Math.PI * 2
+                                duration: 2000
+                                loops: Animation.Infinite
+                                running: music.isPlaying && waveCanvas.visible
+                            }
 
-                                var gap = 6
-                                var handleX = Math.max(4, Math.min(width - 4, splitX))
-                                var waveEnd = handleX - gap
-                                var trackStart = handleX + gap
+                            // Kalan kısım (sağda düz track + bitiş noktası)
+                            Item {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: parent.height
+                                visible: waveCanvas.trackStart < waveCanvas.width - 4
 
-                                // Kalan kısım (sağda boşluklu düz çizgi)
-                                if (trackStart < width - 2) {
-                                    ctx.strokeStyle = colTrack
-                                    ctx.lineWidth = 3.5
-                                    ctx.lineCap = "round"
-                                    ctx.beginPath()
-                                    ctx.moveTo(trackStart, mid)
-                                    ctx.lineTo(width - 2, mid)
-                                    ctx.stroke()
-
-                                    // En sağdaki küçük bitiş noktası (Nest tarzı)
-                                    ctx.fillStyle = colActive
-                                    ctx.beginPath()
-                                    ctx.arc(width - 2, mid, 1.8, 0, Math.PI * 2)
-                                    ctx.fill()
+                                Rectangle {
+                                    x: waveCanvas.trackStart
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(0, parent.width - waveCanvas.trackStart - 2)
+                                    height: 4.5
+                                    radius: height / 2
+                                    color: waveCanvas.colTrack
                                 }
 
-                                // Çalınan kısım (solda boşluklu smooth dalga)
-                                if (waveEnd > 2) {
-                                    ctx.strokeStyle = colActive
-                                    ctx.lineWidth = 3.5
-                                    ctx.lineCap = "round"
-                                    ctx.lineJoin = "round"
-                                    ctx.beginPath()
-                                    for (var x = 2; x <= waveEnd; x += 1.5) {
-                                        var y = mid + Math.sin(x * 0.24) * 3.2
-                                        if (x === 2) ctx.moveTo(x, y)
-                                        else ctx.lineTo(x, y)
+                                Rectangle {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 1
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 4
+                                    height: 4
+                                    radius: 2
+                                    color: waveCanvas.colActive
+                                }
+                            }
+
+                            // Çalınan kısım (sade zarf + RoundCap, kulaksız/boğumsuz)
+                            Shape {
+                                id: waveShape
+                                x: 0
+                                y: 0
+                                width: Math.max(0, waveCanvas.waveEnd)
+                                height: waveCanvas.height
+                                preferredRendererType: Shape.CurveRenderer
+                                visible: waveCanvas.waveEnd > 14
+
+                                ShapePath {
+                                    fillColor: "transparent"
+                                    strokeColor: waveCanvas.colActive
+                                    strokeWidth: 4.0
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+
+                                    PathSvg {
+                                        path: {
+                                            const lw = 4.0;
+                                            const pad = lw * 0.5 + 2.0;
+                                            const xStart = pad;
+                                            const xEnd = waveShape.width - pad;
+                                            const span = xEnd - xStart;
+                                            if (span <= 12)
+                                                return "";
+
+                                            const wl = 36.0;
+                                            const k = (Math.PI * 2) / wl;
+                                            const baseAmp = Math.min(waveCanvas.amp, (waveCanvas.height - lw) * 0.42);
+                                            const midY = waveCanvas.mid;
+                                            const taperLen = Math.min(18.0, span * 0.16);
+
+                                            let d = `M ${xStart.toFixed(2)},${midY.toFixed(2)} `;
+                                            const step = 2.0;
+                                            for (let x = xStart + step; x < xEnd; x += step) {
+                                                const edge = Math.min(
+                                                    (x - xStart) / taperLen,
+                                                    (xEnd - x) / taperLen
+                                                );
+                                                const t = Math.max(0, Math.min(1, edge));
+                                                const env = t * t * (3 - 2 * t);
+                                                const y = midY + Math.sin(x * k - waveCanvas.phase) * baseAmp * env;
+                                                d += `L ${x.toFixed(2)},${y.toFixed(2)} `;
+                                            }
+                                            d += `L ${xEnd.toFixed(2)},${midY.toFixed(2)}`;
+                                            return d;
+                                        }
                                     }
-                                    ctx.stroke()
                                 }
+                            }
 
-                                // Ortadaki yumuşak kenarlı pill (handle - garanti yuvarlak uçlu)
-                                var pw = 4.4
-                                var ph = 16.0
-                                var r = pw / 2
-                                ctx.fillStyle = colActive
-                                ctx.beginPath()
-                                ctx.arc(handleX, mid - ph / 2 + r, r, Math.PI, 0, false)
-                                ctx.lineTo(handleX + r, mid + ph / 2 - r)
-                                ctx.arc(handleX, mid + ph / 2 - r, r, 0, Math.PI, false)
-                                ctx.closePath()
-                                ctx.fill()
+                            // Dikey yer göstergesi (handle)
+                            Rectangle {
+                                x: waveCanvas.handleX - width / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 3.5
+                                height: Math.min(parent.height - 4, 18)
+                                radius: width / 2
+                                color: waveCanvas.colActive
                             }
                         }
 
@@ -2229,8 +2295,8 @@ visible: !win.showLyrics
 
                         SequentialAnimation {
                             id: heartPulse
-                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.32; duration: 110; easing.type: Easing.OutCubic }
-                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.0; duration: 160; easing.type: Easing.OutBack }
+                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.32; duration: 2000; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: heartBtn; property: "scale"; to: 1.0; duration: 2000; easing.type: Easing.OutBack }
                         }
 
                         MouseArea {
@@ -2254,7 +2320,7 @@ visible: !win.showLyrics
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 anchors.fill: parent
                                 property color c: win.cOnSurface
                                 onCChanged: requestPaint()
@@ -2298,7 +2364,7 @@ visible: !win.showLyrics
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
                                 anchors.fill: parent
                                 property color c: win.cOnSurface
                                 onCChanged: requestPaint()

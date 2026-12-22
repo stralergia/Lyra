@@ -4,15 +4,22 @@ import threading
 import urllib.request
 import urllib.error
 import time
-from typing import Dict, Optional
+from typing import Callable, Dict, Optional
 
 
 class _StreamBuffer:
-    """Tek bir parçanın Range destekli, kopmaya dayanıklı arka plan tamponu."""
+    """Tek bir parçanın Range destekli, 403'te otomatik URL yenileyen arka plan tamponu."""
 
-    def __init__(self, vid: str, url: str, chunk_size: int = 512 * 1024):
+    def __init__(
+        self,
+        vid: str,
+        url: str,
+        url_refresher: Optional[Callable[[str], Optional[str]]] = None,
+        chunk_size: int = 512 * 1024,
+    ):
         self.vid = vid
         self.url = url
+        self.url_refresher = url_refresher
         self.chunk_size = chunk_size
         self.total_size: Optional[int] = None
         self.content_type: str = "audio/mp4"
@@ -33,7 +40,9 @@ class _StreamBuffer:
     def _download_loop(self):
         offset = 0
         retries = 0
-        max_retries = 12
+        refreshes = 0
+        max_retries = 8
+        max_refreshes = 5
 
         while True:
             with self.cond:
@@ -43,13 +52,14 @@ class _StreamBuffer:
                     self.done = True
                     self.cond.notify_all()
                     return
+                current_url = self.url
 
             end = offset + self.chunk_size - 1
             if self.total_size is not None:
                 end = min(end, self.total_size - 1)
 
             req = urllib.request.Request(
-                self.url,
+                current_url,
                 headers={
                     "Range": f"bytes={offset}-{end}",
                     "User-Agent": (
@@ -98,6 +108,19 @@ class _StreamBuffer:
                         self.done = True
                         self.cond.notify_all()
                     return
+                if e.code == 403 and self.url_refresher and refreshes < max_refreshes:
+                    refreshes += 1
+                    print(
+                        f"[LYRA PROXY] 403 alindi (offset={offset}), "
+                        f"URL yenileniyor ({refreshes}/{max_refreshes}): {self.vid}",
+                        flush=True,
+                    )
+                    new_url = self.url_refresher(self.vid)
+                    if new_url:
+                        with self.cond:
+                            self.url = new_url
+                        retries = 0
+                        continue
                 retries += 1
                 if retries > max_retries:
                     print(f"[LYRA PROXY] HTTP {e.code} max retry ({self.vid})", flush=True)
@@ -120,7 +143,8 @@ class _StreamBuffer:
 class LocalStreamProxy:
     """QMediaPlayer için localhost HTTP Range proxy sunucusu."""
 
-    def __init__(self):
+    def __init__(self, url_refresher: Optional[Callable[[str], Optional[str]]] = None):
+        self._url_refresher = url_refresher
         self._buffers: Dict[str, _StreamBuffer] = {}
         self._lock = threading.Lock()
         self._server = self._create_server()
@@ -135,13 +159,16 @@ class LocalStreamProxy:
                 return f"http://127.0.0.1:{self.port}/stream/{vid}"
             if old:
                 old.cancel()
-            # Bellek şişmesin diye en fazla son 3 parçayı tut
             if len(self._buffers) >= 3:
                 for k in list(self._buffers.keys())[:-2]:
                     buf = self._buffers.pop(k, None)
                     if buf:
                         buf.cancel()
-            self._buffers[vid] = _StreamBuffer(vid, remote_url)
+            self._buffers[vid] = _StreamBuffer(
+                vid,
+                remote_url,
+                url_refresher=self._url_refresher,
+            )
         return f"http://127.0.0.1:{self.port}/stream/{vid}"
 
     def _get_buffer(self, vid: str) -> Optional[_StreamBuffer]:
@@ -167,7 +194,6 @@ class LocalStreamProxy:
                     self.send_error(404)
                     return
 
-                # İlk metadata ve ilk veri gelene kadar kısa süre bekle
                 with buf.cond:
                     deadline = time.monotonic() + 8.0
                     while len(buf.data) == 0 and not buf.failed and not buf.done:

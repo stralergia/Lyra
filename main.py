@@ -1308,7 +1308,7 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.0.6"
+CURRENT_VERSION = "1.0.7"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1700,6 +1700,7 @@ class MusicBackend(QObject):
             "artist": artist_str,
             "videoId": vid or "",
             "playlistId": pid or "",
+            "setVideoId": item.get("setVideoId") or "",
             "thumb": thumb,
             "duration": item.get("duration", ""),
         }
@@ -1958,6 +1959,31 @@ class MusicBackend(QObject):
             except Exception as e:
                 print("Add to playlist error:", repr(e))
                 self._set_status(f"Add failed: {str(e)[:48]}")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(str, str, str)
+    def remove_from_playlist(self, playlist_id, video_id, set_video_id):
+        pid = (playlist_id or self._current_pid or "").strip().removeprefix("VL")
+        vid = (video_id or "").strip()
+        svid = (set_video_id or "").strip()
+        if not self._yt or not pid or not vid or not svid:
+            self._set_status("Cannot remove track")
+            return
+        def worker():
+            self._set_status("Removing track from playlist...")
+            try:
+                res = self._yt.remove_playlist_items(pid, [{"videoId": vid, "setVideoId": svid}])
+                if isinstance(res, dict) and res.get("error"):
+                    raise RuntimeError(str(res.get("error")))
+                self._tracks = [
+                    t for t in self._tracks
+                    if not (t.get("videoId") == vid and t.get("setVideoId") == svid)
+                ]
+                self.tracksChanged.emit()
+                self._set_status("Removed from playlist")
+            except Exception as e:
+                print("Remove from playlist error:", repr(e))
+                self._set_status(f"Remove failed: {str(e)[:48]}")
         threading.Thread(target=worker, daemon=True).start()
 
     @Slot(str)

@@ -1619,7 +1619,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.6"
+                                            text: "1.0.7"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -1800,6 +1800,7 @@ Image {
                                             Layout.fillWidth: true
                                         }
                                     }
+
                                 }
 
                                 MouseArea {
@@ -1808,6 +1809,36 @@ Image {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: music.play_index(index)
+                                }
+
+                                Rectangle {
+                                    visible: !!(modelData.setVideoId && music.currentPlaylistId) && (tma.containsMouse || rmMa.containsMouse)
+                                    width: 26
+                                    height: 26
+                                    radius: 13
+                                    z: 2
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: rmMa.containsMouse ? win.cPrimaryCont : win.cSurfaceHigh
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✕"
+                                        font.pixelSize: 12
+                                        color: rmMa.containsMouse ? win.cOnSurface : win.cMuted
+                                    }
+
+                                    MouseArea {
+                                        id: rmMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: (mouse) => {
+                                            mouse.accepted = true
+                                            music.remove_from_playlist(music.currentPlaylistId, modelData.videoId, modelData.setVideoId)
+                                        }
+                                    }
                                 }
                             }
                         }

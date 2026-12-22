@@ -1132,7 +1132,9 @@ Image {
                             Layout.fillWidth: true
                             implicitHeight: zoomCardCol.implicitHeight + 32
                             radius: 14
-                            color: win.cSurface
+                            color: Qt.rgba(1, 1, 1, 0.04)
+                            border.color: Qt.rgba(1, 1, 1, 0.08)
+                            border.width: 1
 
                             ColumnLayout {
                                 id: zoomCardCol
@@ -1550,7 +1552,7 @@ Image {
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: scCardCol.implicitHeight + 32
-                            radius: 12
+                            radius: 14
                             color: Qt.rgba(1, 1, 1, 0.04)
                             border.color: Qt.rgba(1, 1, 1, 0.08)
 
@@ -1616,7 +1618,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.3"
+                                            text: "1.0.4"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -1677,8 +1679,10 @@ Image {
                                                 color: win.updateStatus === "update_available"
                                                        ? win.cAccent
                                                        : (updBtnMa.containsMouse
-                                                          ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.16)
-                                                          : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10))
+                                                          ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.08)
+                                                          : "transparent")
+                                                border.width: win.updateStatus === "update_available" ? 0 : 1
+                                                border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.18)
                                                 opacity: win.updateStatus === "checking" ? 0.6 : 1.0
 
                                                 Text {

@@ -7,7 +7,6 @@ QSurfaceFormat.setDefaultFormat(_fmt)
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from PySide6.QtCore import QMetaObject, Qt, QUrl
 from player_qt import QtAudioPlayer
-from stream_proxy import LocalStreamProxy
 import time
 import json
 import os
@@ -1049,6 +1048,203 @@ def try_start_mpris(backend):
         return None
 # --- Lyra Mpris & Discord RPC end ---
 
+
+# --- LocalStreamProxy (auto-retry on reset/403) ---
+import http.server
+import socketserver
+import urllib.request
+import urllib.parse
+import threading as _proxy_threading
+
+_PROXY_LOCK = _proxy_threading.Lock()
+_PROXY_PORT = None
+_PROXY_CACHE = {}  # vid -> (url, ts)
+
+_PROXY_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+def _resolve_yt_audio_url(vid: str) -> str:
+    try:
+        from pytubefix import YouTube
+        yt = YouTube(f"https://www.youtube.com/watch?v={vid}")
+        a = (
+            yt.streams.filter(only_audio=True, mime_type="audio/mp4").order_by("abr").desc().first()
+            or yt.streams.filter(only_audio=True).order_by("abr").desc().first()
+        )
+        if a and a.url:
+            return a.url
+    except Exception as e:
+        print(f"[LYRA-PROXY] pytubefix resolve err {vid}: {e}", flush=True)
+    return ""
+
+def _parse_range_start(range_hdr: str) -> int:
+    if not range_hdr or not range_hdr.startswith("bytes="):
+        return 0
+    part = range_hdr[6:].split(",", 1)[0].strip()
+    start_s = part.split("-", 1)[0].strip()
+    return int(start_s) if start_s.isdigit() else 0
+
+def _stream_via_ytdlp(handler, vid: str):
+    import os
+    cache_path = f"/tmp/lyra_fallback_{vid}.m4a"
+    if not (os.path.exists(cache_path) and os.path.getsize(cache_path) > 0):
+        print(f"[LYRA-PROXY] yt-dlp file fallback: {vid}", flush=True)
+        tmp_path = cache_path + ".part"
+        try:
+            subprocess.check_call(
+                [
+                    "/usr/bin/yt-dlp",
+                    "--no-playlist",
+                    "--force-ipv4",
+                    "--no-warnings",
+                    "-f", "bestaudio[ext=m4a]/bestaudio/best",
+                    "-o", tmp_path,
+                    f"https://www.youtube.com/watch?v={vid}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+            )
+            if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
+                os.replace(tmp_path, cache_path)
+            else:
+                handler.send_response(502)
+                handler.end_headers()
+                return
+        except Exception as e:
+            print(f"[LYRA-PROXY] yt-dlp file fallback err {vid}: {e}", flush=True)
+            handler.send_response(502)
+            handler.end_headers()
+            return
+
+    size = os.path.getsize(cache_path)
+    req_range = handler.headers.get("Range")
+    start = _parse_range_start(req_range)
+    if start >= size:
+        start = 0
+    end = size - 1
+    length = end - start + 1
+
+    try:
+        if req_range:
+            handler.send_response(206)
+            handler.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            handler.send_response(200)
+        handler.send_header("Content-Type", "audio/mp4")
+        handler.send_header("Accept-Ranges", "bytes")
+        handler.send_header("Content-Length", str(length))
+        handler.end_headers()
+        with open(cache_path, "rb") as f:
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = f.read(min(65536, remaining))
+                if not chunk:
+                    break
+                handler.wfile.write(chunk)
+                remaining -= len(chunk)
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+
+class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path != "/stream":
+            self.send_response(404)
+            self.end_headers()
+            return
+        qs = urllib.parse.parse_qs(parsed.query)
+        vid = (qs.get("vid") or [""])[0]
+        if not vid:
+            self.send_response(400)
+            self.end_headers()
+            return
+
+        req_range = self.headers.get("Range")
+        pos = _parse_range_start(req_range)
+        total_len = None
+        headers_sent = False
+
+        target_url = _PROXY_CACHE.get(vid, ("", 0))[0]
+        if not target_url:
+            target_url = _resolve_yt_audio_url(vid)
+            if target_url:
+                _PROXY_CACHE[vid] = (target_url, time.time())
+
+        if target_url:
+            for attempt in range(1, 3):
+                try:
+                    hdrs = {"User-Agent": _PROXY_UA}
+                    if headers_sent:
+                        hdrs["Range"] = f"bytes={pos}-"
+                    elif req_range:
+                        hdrs["Range"] = req_range
+
+                    req = urllib.request.Request(target_url, headers=hdrs)
+                    with urllib.request.urlopen(req, timeout=12) as resp:
+                        if not headers_sent:
+                            self.send_response(resp.status)
+                            for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+                                v = resp.headers.get(h)
+                                if v:
+                                    self.send_header(h, v)
+                            cr = resp.headers.get("Content-Range", "")
+                            if "/" in cr:
+                                tail = cr.rsplit("/", 1)[-1].strip()
+                                if tail.isdigit():
+                                    total_len = int(tail)
+                            elif resp.headers.get("Content-Length", "").isdigit():
+                                total_len = pos + int(resp.headers["Content-Length"])
+                            self.end_headers()
+                            headers_sent = True
+
+                        while True:
+                            chunk = resp.read(65536)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            pos += len(chunk)
+
+                        if total_len is None or pos >= total_len:
+                            return
+                        print(f"[LYRA-PROXY] mid-stream resume {vid} at {pos}/{total_len}", flush=True)
+                        continue
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                except Exception as e:
+                    print(f"[LYRA-PROXY] retry {attempt} for {vid} (pos={pos}): {e}", flush=True)
+                    if headers_sent:
+                        new_url = _resolve_yt_audio_url(vid)
+                        if new_url:
+                            target_url = new_url
+                            _PROXY_CACHE[vid] = (target_url, time.time())
+                        time.sleep(0.2)
+                    else:
+                        break
+
+        if not headers_sent:
+            _stream_via_ytdlp(self, vid)
+
+class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+def _ensure_local_proxy() -> int:
+    global _PROXY_PORT
+    with _PROXY_LOCK:
+        if _PROXY_PORT is not None:
+            return _PROXY_PORT
+        srv = _ThreadedHTTPServer(("127.0.0.1", 0), _LyraProxyHandler)
+        _PROXY_PORT = srv.server_address[1]
+        t = _proxy_threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        print(f"[LYRA-PROXY] Started on 127.0.0.1:{_PROXY_PORT}", flush=True)
+        return _PROXY_PORT
+# --- End LocalStreamProxy ---
+
 class MusicBackend(QObject):
     sectionsChanged = Signal()
     tracksChanged = Signal()
@@ -1106,7 +1302,6 @@ class MusicBackend(QObject):
         self._is_playing = False
         self._current = {"title": "No track selected", "artist": "Lyra", "videoId": "", "thumb": "", "liked": False}
         self._mpv_proc = None
-        self._stream_proxy = LocalStreamProxy()
         self._qt_player = QtAudioPlayer(self, volume=85)
         self._playUrlSig.connect(self._qt_player.play_url)
         self._qt_player.playbackEnded.connect(self._on_track_end)
@@ -2174,8 +2369,9 @@ class MusicBackend(QObject):
                             time.sleep(0.3)
                             continue
                         print(f"[LYRA] pytubefix ({time.time()-t_fast:.2f}s, deneme {attempt}): {vid}", flush=True)
-                        local_url = self._stream_proxy.register(vid, stream_url)
-                        self._playUrlSig.emit(local_url)
+                        _PROXY_CACHE[vid] = (stream_url, time.time())
+                        _port = _ensure_local_proxy()
+                        self._playUrlSig.emit(f"http://127.0.0.1:{_port}/stream?vid={vid}")
                         return
                     except Exception as _e:
                         print(f"[LYRA] pytubefix hata (deneme {attempt}): {_e}", flush=True)

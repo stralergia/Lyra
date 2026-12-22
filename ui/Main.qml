@@ -275,28 +275,18 @@ ApplicationWindow {
                                 Layout.preferredWidth: 22
                                 Layout.preferredHeight: 22
 
-                                Canvas {
+Image {
                                     anchors.fill: parent
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                    layer.textureSize: Qt.size(66, 66)
+                                    sourceSize: Qt.size(132, 132)
+                                    smooth: true
+                                    mipmap: true
                                     property color waveColor: win.cPrimary
-                                    onWaveColorChanged: requestPaint()
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        ctx.reset();
-                                        ctx.scale(width / 64, height / 64);
-                                        ctx.strokeStyle = waveColor;
-                                        ctx.lineWidth = 6.5;
-                                        ctx.lineCap = "round";
-                                        ctx.lineJoin = "round";
-                                        ctx.beginPath();
-                                        ctx.moveTo(10, 32);
-                                        ctx.bezierCurveTo(17, 14, 24, 14, 29, 32);
-                                        ctx.bezierCurveTo(34, 50, 41, 50, 46, 32);
-                                        ctx.bezierCurveTo(49, 20, 52, 20, 54, 32);
-                                        ctx.stroke();
-                                    }
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">' +
+                                        '<path d="M10 32 C17 14, 24 14, 29 32 C34 50, 41 50, 46 32 C49 20, 52 20, 54 32" ' +
+                                        'stroke="' + waveColor + '" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+                                        '</svg>'
+                                    )
                                 }
                             }
 
@@ -362,57 +352,31 @@ Image {
                                 anchors.leftMargin: 14
                                 anchors.rightMargin: 14
                                 spacing: 10
-                                Canvas {
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                    layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                                Item {
                                     Layout.preferredWidth: 18
                                     Layout.preferredHeight: 18
-                                    property string kind: modelData.name
-                                    property color c: isActive ? win.cOnPrimary : (ma.containsMouse ? win.cOnSurface : win.cMuted)
-                                    onCChanged: requestPaint()
-                                    onKindChanged: requestPaint()
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.fillStyle = c
-                                        ctx.strokeStyle = c
-                                        if (kind === "Home") {
-                                            // İçi dolu modern ev
-                                            ctx.beginPath()
-                                            ctx.moveTo(9, 1.8)
-                                            ctx.lineTo(1.5, 8)
-                                            ctx.lineTo(3.5, 8)
-                                            ctx.lineTo(3.5, 16)
-                                            ctx.lineTo(7.2, 16)
-                                            ctx.lineTo(7.2, 11.2)
-                                            ctx.lineTo(10.8, 11.2)
-                                            ctx.lineTo(10.8, 16)
-                                            ctx.lineTo(14.5, 16)
-                                            ctx.lineTo(14.5, 8)
-                                            ctx.lineTo(16.5, 8)
-                                            ctx.closePath()
-                                            ctx.fill()
-                                        } else if (kind === "Liked Music") {
-                                            // İçi dolu modern kalp
-                                            ctx.beginPath()
-                                            ctx.moveTo(9, 15.8)
-                                            ctx.bezierCurveTo(1.5, 11.2, 1.5, 5.2, 5.4, 3.6)
-                                            ctx.bezierCurveTo(7.2, 2.9, 8.6, 3.8, 9, 5.1)
-                                            ctx.bezierCurveTo(9.4, 3.8, 10.8, 2.9, 12.6, 3.6)
-                                            ctx.bezierCurveTo(16.5, 5.2, 16.5, 11.2, 9, 15.8)
-                                            ctx.closePath()
-                                            ctx.fill()
-                                        } else {
-                                            // İçi dolu modern playlist (kalın yuvarlatılmış çizgiler + nota)
-                                            ctx.lineWidth = 2.0
-                                            ctx.lineCap = "round"
-                                            ctx.beginPath(); ctx.moveTo(2, 4.5); ctx.lineTo(12, 4.5); ctx.stroke()
-                                            ctx.beginPath(); ctx.moveTo(2, 9); ctx.lineTo(12, 9); ctx.stroke()
-                                            ctx.beginPath(); ctx.moveTo(2, 13.5); ctx.lineTo(8.5, 13.5); ctx.stroke()
-                                            ctx.beginPath(); ctx.arc(13, 13.5, 2.4, 0, Math.PI * 2); ctx.fill()
-                                            ctx.beginPath(); ctx.moveTo(15, 13.5); ctx.lineTo(15, 5.5); ctx.lineTo(17.2, 6.6); ctx.stroke()
+                                    Layout.alignment: Qt.AlignVCenter
+
+                                    Image {
+                                        anchors.fill: parent
+                                        sourceSize: Qt.size(54, 54)
+                                        smooth: true
+                                        mipmap: true
+                                        property color c: isActive ? win.cOnPrimary : (ma.containsMouse ? win.cOnSurface : win.cMuted)
+                                        property string svgBody: {
+                                            if (modelData.name === "Liked Music") {
+                                                return '<path d="M9 15.2l-1.1-1C4.3 11 2 8.9 2 6.3 2 4.2 3.6 2.6 5.7 2.6c1.2 0 2.4.6 3.3 1.6.9-1 2.1-1.6 3.3-1.6 2.1 0 3.7 1.6 3.7 3.7 0 2.6-2.3 4.7-5.9 7.9L9 15.2z"/>'
+                                            }
+                                            if (modelData.name === "Playlists") {
+                                                return '<path d="M2 4.2h8.8v1.8H2zm0 4.1h8.8v1.8H2zm0 4.1h5.6v1.8H2zm10.4-8.5h1.8v1.2l3.3 1.2v1.8l-3.3-1.1v5.9a2.5 2.5 0 1 1-1.8-2.4V3.9z"/>'
+                                            }
+                                            return '<path d="M9 1.8L1.5 8h2v8h3.7v-4.8h3.6V16h3.7V8h2z"/>'
                                         }
+                                        source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="' + c + '">' +
+                                            svgBody +
+                                            '</svg>'
+                                        )
                                     }
                                 }
                                 Text {
@@ -553,7 +517,7 @@ Image {
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
                                 anchors.centerIn: parent
                                 width: 14; height: 14
                                 property color c: win.cOnSurface
@@ -585,7 +549,7 @@ Image {
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
                                 anchors.centerIn: parent
                                 width: 14; height: 14
                                 property color c: win.cOnSurface
@@ -2062,7 +2026,7 @@ visible: !win.showLyrics
                         Canvas {
                             layer.enabled: true
                             layer.smooth: true
-                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
                             id: waveCanvas
                             anchors.fill: parent
                             property real p: waveBar.progress
@@ -2220,7 +2184,7 @@ visible: !win.showLyrics
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
                                 anchors.fill: parent
                                 property color c: win.cOnSurface
                                 onCChanged: requestPaint()
@@ -2240,27 +2204,20 @@ visible: !win.showLyrics
                             Layout.preferredHeight: 40
                             radius: 20
                             color: win.cPrimary
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                            Image {
                                 anchors.centerIn: parent
-                                width: 16; height: 16
-                                property bool playing: music.isPlaying
+                                width: 18
+                                height: 18
+                                sourceSize: Qt.size(54, 54)
+                                smooth: true
+                                mipmap: true
+                                property bool playing: (typeof music !== "undefined" && music.isPlaying !== undefined) ? music.isPlaying : false
                                 property color c: win.cOnPrimary
-                                onPlayingChanged: requestPaint()
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.fillStyle = c
-                                    if (playing) {
-                                        ctx.fillRect(2, 1.5, 4, 13)
-                                        ctx.fillRect(10, 1.5, 4, 13)
-                                    } else {
-                                        ctx.beginPath()
-                                        ctx.moveTo(3, 1); ctx.lineTo(15, 8); ctx.lineTo(3, 15); ctx.closePath(); ctx.fill()
-                                    }
-                                }
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="' + c + '">' +
+                                    (playing ? '<rect x="5" y="4" width="3.4" height="12" rx="1"/><rect x="11.6" y="4" width="3.4" height="12" rx="1"/>' : '<polygon points="6,4 16,10 6,16"/>') +
+                                    '</svg>'
+                                )
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_play() }
                         }
@@ -2271,7 +2228,7 @@ visible: !win.showLyrics
                             Canvas {
                                 layer.enabled: true
                                 layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1) * 3)), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1) * 3)))
                                 anchors.fill: parent
                                 property color c: win.cOnSurface
                                 onCChanged: requestPaint()
@@ -2295,21 +2252,40 @@ visible: !win.showLyrics
                         Item {
                             Layout.preferredWidth: 18
                             Layout.preferredHeight: 18
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
+                            Layout.alignment: Qt.AlignVCenter
+                            Item {
+                                anchors.centerIn: parent
+                                width: 15
+                                height: 15
+                                Image {
                                 anchors.fill: parent
-                                property color c: win.cMuted
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.fillStyle = c; ctx.strokeStyle = c; ctx.lineWidth = 1.6; ctx.lineCap = "round"
-                                    ctx.beginPath()
-                                    ctx.moveTo(2, 6); ctx.lineTo(5.5, 6); ctx.lineTo(10, 2.5)
-                                    ctx.lineTo(10, 15.5); ctx.lineTo(5.5, 12); ctx.lineTo(2, 12); ctx.closePath(); ctx.fill()
-                                    ctx.beginPath(); ctx.arc(10.5, 9, 3.2, -0.8, 0.8); ctx.stroke()
-                                    ctx.beginPath(); ctx.arc(10.5, 9, 5.8, -0.7, 0.7); ctx.stroke()
+                                sourceSize: Qt.size(54, 54)
+                                smooth: true
+                                mipmap: true
+                                property color c: (volSlider.value <= 0.001) ? win.cMuted : win.cOnSurface
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="none" stroke="' + c + '" stroke-width="1.45" stroke-linecap="round">' +
+                                    '<polygon fill="' + c + '" stroke="none" points="2,6 5.5,6 10,2.5 10,15.5 5.5,12 2,12"/>' +
+                                    '<path d="M 13.48 6.53 A 3.2 3.2 0 0 1 13.48 11.47"/>' +
+                                    '<path d="M 14.94 4.92 A 5.8 5.8 0 0 1 14.94 13.08"/>' +
+                                    '</svg>'
+                                )
+                            }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                property real prevVol: 70
+                                onClicked: {
+                                    if (volSlider.value > 0.001) {
+                                        prevVol = volSlider.value
+                                        volSlider.value = 0
+                                        music.set_volume(0)
+                                    } else {
+                                        var v = prevVol > 0 ? prevVol : 70
+                                        volSlider.value = v
+                                        music.set_volume(Math.round(v))
+                                    }
                                 }
                             }
                         }
@@ -2345,110 +2321,69 @@ visible: !win.showLyrics
                                 color: win.cPrimary
                             }
                         }
-                        // REPEAT (Vektör - çift yönlü dönen ok)
+                                                // REPEAT (Vektör - çift yönlü dönen ok)
                         Item {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
-                                anchors.fill: parent
-                                property color c: music.repeat ? win.cPrimary : win.cMuted
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.7; ctx.lineCap = "round"; ctx.lineJoin = "round"
-                                    // Üst ok
-                                    ctx.beginPath()
-                                    ctx.moveTo(4, 9); ctx.lineTo(4, 6.5); ctx.lineTo(15, 6.5)
-                                    ctx.stroke()
-                                    ctx.beginPath()
-                                    ctx.moveTo(13, 4); ctx.lineTo(16, 6.5); ctx.lineTo(13, 9)
-                                    ctx.stroke()
-                                    // Alt ok
-                                    ctx.beginPath()
-                                    ctx.moveTo(16, 11); ctx.lineTo(16, 13.5); ctx.lineTo(5, 13.5)
-                                    ctx.stroke()
-                                    ctx.beginPath()
-                                    ctx.moveTo(7, 11); ctx.lineTo(4, 13.5); ctx.lineTo(7, 16)
-                                    ctx.stroke()
+                            Item {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                Image {
+                                    anchors.fill: parent
+                                    sourceSize: Qt.size(54, 54)
+                                    smooth: true
+                                    mipmap: true
+                                    property color c: music.repeat ? win.cPrimary : win.cMuted
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+                                        '<path d="M4 9V6.5h11M13 4l3 2.5-3 2.5M16 11v2.5H5M7 11l-3 2.5 3 2.5"/>' +
+                                        '</svg>'
+                                    )
                                 }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_repeat() }
                         }
-                        // SHUFFLE (Vektör - çapraz oklar)
+                                                // SHUFFLE (Vektör - çapraz oklar)
                         Item {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
-                                anchors.fill: parent
-                                property color c: music.shuffle ? win.cPrimary : win.cMuted
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = c; ctx.lineWidth = 1.7; ctx.lineCap = "round"; ctx.lineJoin = "round"
-                                    // Sol üstten sağ alta
-                                    ctx.beginPath()
-                                    ctx.moveTo(3, 6); ctx.lineTo(7, 6); ctx.lineTo(13, 14); ctx.lineTo(16.5, 14)
-                                    ctx.stroke()
-                                    ctx.beginPath()
-                                    ctx.moveTo(14.5, 11.5); ctx.lineTo(17, 14); ctx.lineTo(14.5, 16.5)
-                                    ctx.stroke()
-                                    // Sol alttan sağ üste
-                                    ctx.beginPath()
-                                    ctx.moveTo(3, 14); ctx.lineTo(7, 14); ctx.lineTo(13, 6); ctx.lineTo(16.5, 6)
-                                    ctx.stroke()
-                                    ctx.beginPath()
-                                    ctx.moveTo(14.5, 3.5); ctx.lineTo(17, 6); ctx.lineTo(14.5, 8.5)
-                                    ctx.stroke()
+                            Item {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                Image {
+                                    anchors.fill: parent
+                                    sourceSize: Qt.size(54, 54)
+                                    smooth: true
+                                    mipmap: true
+                                    property color c: music.shuffle ? win.cPrimary : win.cMuted
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+                                        '<path d="M3 6h4l6 8h3.5M14.5 11.5L17 14l-2.5 2.5M3 14h4l6-8h3.5M14.5 3.5L17 6l-2.5 2.5"/>' +
+                                        '</svg>'
+                                    )
                                 }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_shuffle() }
                         }
                         // --- Spotify Tarzi Lyrics (Mikrofon) Ikona ---
                         Rectangle {
-                            width: 30; height: 30; radius: 15
+                            width: 26; height: 26; radius: 13
                             color: lyricMa.containsMouse ? win.cSurfaceHigh : "transparent"
-
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
-                                id: lyricBtnCanvas
+                            Item {
                                 anchors.centerIn: parent
-                                width: 16; height: 16
-                                property color c: win.showLyrics ? win.cPrimary : win.cMuted
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = c
-                                    ctx.fillStyle = c
-                                    ctx.lineWidth = 1.6
-                                    ctx.lineCap = "round"
-                                    ctx.lineJoin = "round"
-                                    // Mikrofon kapsulu
-                                    ctx.beginPath()
-                                    ctx.roundedRect(5.5, 1.5, 5, 8.2, 2.5, 2.5)
-                                    ctx.stroke()
-                                    // Alt yay
-                                    ctx.beginPath()
-                                    ctx.arc(8, 7.5, 4.6, 0.1 * Math.PI, 0.9 * Math.PI, false)
-                                    ctx.stroke()
-                                    // Ayak
-                                    ctx.beginPath()
-                                    ctx.moveTo(8, 12.1)
-                                    ctx.lineTo(8, 14.5)
-                                    ctx.moveTo(5.5, 14.5)
-                                    ctx.lineTo(10.5, 14.5)
-                                    ctx.stroke()
+                                width: 15
+                                height: 15
+                                Image {
+                                    anchors.fill: parent
+                                    sourceSize: Qt.size(54, 54)
+                                    smooth: true
+                                    mipmap: true
+                                    property color c: win.showLyrics ? win.cPrimary : win.cMuted
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="1.5" width="5" height="8.2" rx="2.5"/><path d="M 3.54 8.92 A 4.6 4.6 0 0 0 12.46 8.92"/><line x1="8" y1="12.1" x2="8" y2="14.5"/><line x1="5.5" y1="14.5" x2="10.5" y2="14.5"/></svg>')
                                 }
                             }
-
                             MouseArea {
                                 id: lyricMa
                                 anchors.fill: parent
@@ -2462,28 +2397,21 @@ visible: !win.showLyrics
                                 }
                             }
                         }
-
                         // QUEUE / MENU (Vektör - 3 çizgi + nota)
                         Item {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * 3)), Math.max(1, Math.round(height * 3)))
-                                anchors.fill: parent
-                                property color c: win.showQueue ? win.cPrimary : win.cMuted
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.7; ctx.lineCap = "round"
-                                    // 3 yatay çizgi
-                                    ctx.beginPath(); ctx.moveTo(3, 6); ctx.lineTo(11.5, 6); ctx.stroke()
-                                    ctx.beginPath(); ctx.moveTo(3, 10); ctx.lineTo(11.5, 10); ctx.stroke()
-                                    ctx.beginPath(); ctx.moveTo(3, 14); ctx.lineTo(8.5, 14); ctx.stroke()
-                                    // Sağdaki nota
-                                    ctx.beginPath(); ctx.arc(13, 14, 2.1, 0, Math.PI * 2); ctx.fill()
-                                    ctx.beginPath(); ctx.moveTo(14.8, 14); ctx.lineTo(14.8, 6); ctx.lineTo(18, 7.2); ctx.stroke()
+                            Item {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                Image {
+                                    anchors.fill: parent
+                                    sourceSize: Qt.size(54, 54)
+                                    smooth: true
+                                    mipmap: true
+                                    property color c: win.showQueue ? win.cPrimary : win.cMuted
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="' + c + '" stroke-width="1.7" stroke-linecap="round"><line x1="3" y1="6" x2="11.5" y2="6"/><line x1="3" y1="10" x2="11.5" y2="10"/><line x1="3" y1="14" x2="8.5" y2="14"/><circle cx="13" cy="14" r="2.1" fill="' + c + '" stroke="none"/><polyline points="14.8,14 14.8,6 18,7.2"/></svg>')
                                 }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.showQueue = !win.showQueue }

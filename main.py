@@ -1050,6 +1050,7 @@ def try_start_mpris(backend):
 
 
 # --- LocalStreamProxy (auto-retry on reset/403) ---
+import os
 import http.server
 import socketserver
 import urllib.request
@@ -1076,6 +1077,30 @@ def _resolve_yt_audio_url(vid: str) -> str:
         print(f"[LYRA-PROXY] pytubefix resolve err {vid}: {e}", flush=True)
     return ""
 
+def _resolve_ytdlp_url(vid: str) -> str:
+    for client in ("android", "ios", "web"):
+        try:
+            out = subprocess.check_output(
+                [
+                    "/usr/bin/yt-dlp",
+                    "--no-playlist",
+                    "--force-ipv4",
+                    "--no-warnings",
+                    "--no-check-certificates",
+                    "--extractor-args", f"youtube:player_client={client}",
+                    "-f", "bestaudio[ext=m4a]/bestaudio/best",
+                    "-g",
+                    f"https://www.youtube.com/watch?v={vid}",
+                ],
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+            ).decode("utf-8", "ignore").strip().splitlines()
+            if out:
+                return out[0].strip()
+        except Exception as e:
+            print(f"[LYRA-PROXY] yt-dlp -g ({client}) err {vid}: {e}", flush=True)
+    return ""
+
 def _parse_range_start(range_hdr: str) -> int:
     if not range_hdr or not range_hdr.startswith("bytes="):
         return 0
@@ -1083,39 +1108,7 @@ def _parse_range_start(range_hdr: str) -> int:
     start_s = part.split("-", 1)[0].strip()
     return int(start_s) if start_s.isdigit() else 0
 
-def _stream_via_ytdlp(handler, vid: str):
-    import os
-    cache_path = f"/tmp/lyra_fallback_{vid}.m4a"
-    if not (os.path.exists(cache_path) and os.path.getsize(cache_path) > 0):
-        print(f"[LYRA-PROXY] yt-dlp file fallback: {vid}", flush=True)
-        tmp_path = cache_path + ".part"
-        try:
-            subprocess.check_call(
-                [
-                    "/usr/bin/yt-dlp",
-                    "--no-playlist",
-                    "--force-ipv4",
-                    "--no-warnings",
-                    "-f", "bestaudio[ext=m4a]/bestaudio/best",
-                    "-o", tmp_path,
-                    f"https://www.youtube.com/watch?v={vid}",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-            )
-            if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
-                os.replace(tmp_path, cache_path)
-            else:
-                handler.send_response(502)
-                handler.end_headers()
-                return
-        except Exception as e:
-            print(f"[LYRA-PROXY] yt-dlp file fallback err {vid}: {e}", flush=True)
-            handler.send_response(502)
-            handler.end_headers()
-            return
-
+def _serve_local_file(handler, cache_path: str):
     size = os.path.getsize(cache_path)
     req_range = handler.headers.get("Range")
     start = _parse_range_start(req_range)
@@ -1123,7 +1116,6 @@ def _stream_via_ytdlp(handler, vid: str):
         start = 0
     end = size - 1
     length = end - start + 1
-
     try:
         if req_range:
             handler.send_response(206)
@@ -1146,6 +1138,61 @@ def _stream_via_ytdlp(handler, vid: str):
     except (BrokenPipeError, ConnectionResetError):
         pass
 
+def _stream_via_ytdlp(handler, vid: str):
+    cache_path = f"/tmp/lyra_fallback_{vid}.m4a"
+    if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
+        _serve_local_file(handler, cache_path)
+        return
+
+    print(f"[LYRA-PROXY] yt-dlp progressive fallback: {vid}", flush=True)
+    tmp_path = cache_path + ".part"
+    proc = subprocess.Popen(
+        [
+            "/usr/bin/yt-dlp",
+            "--no-playlist",
+            "--force-ipv4",
+            "--no-warnings",
+            "--concurrent-fragments", "4",
+            "--http-chunk-size", "10M",
+            "-f", "bestaudio[ext=m4a]/bestaudio/best",
+            "-o", "-",
+            f"https://www.youtube.com/watch?v={vid}",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    sent = 0
+    try:
+        first = proc.stdout.read(65536)
+        if not first:
+            handler.send_response(502)
+            handler.end_headers()
+            return
+        handler.send_response(200)
+        handler.send_header("Content-Type", "audio/mp4")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Connection", "close")
+        handler.end_headers()
+        handler.wfile.write(first)
+        sent += len(first)
+        while True:
+            chunk = proc.stdout.read(65536)
+            if not chunk:
+                break
+            handler.wfile.write(chunk)
+            sent += len(chunk)
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=1)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
 class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
@@ -1163,6 +1210,12 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        # 1) Daha once /tmp'ye indirildiyse 0ms'de direkt buradan ver (seek dahil)
+        cache_path = f"/tmp/lyra_fallback_{vid}.m4a"
+        if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
+            _serve_local_file(self, cache_path)
+            return
+
         req_range = self.headers.get("Range")
         pos = _parse_range_start(req_range)
         total_len = None
@@ -1175,7 +1228,7 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                 _PROXY_CACHE[vid] = (target_url, time.time())
 
         if target_url:
-            for attempt in range(1, 3):
+            for attempt in range(1, 6):
                 try:
                     hdrs = {"User-Agent": _PROXY_UA}
                     if headers_sent:
@@ -1184,7 +1237,7 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                         hdrs["Range"] = req_range
 
                     req = urllib.request.Request(target_url, headers=hdrs)
-                    with urllib.request.urlopen(req, timeout=12) as resp:
+                    with urllib.request.urlopen(req, timeout=10) as resp:
                         if not headers_sent:
                             self.send_response(resp.status)
                             for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
@@ -1216,14 +1269,15 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                     return
                 except Exception as e:
                     print(f"[LYRA-PROXY] retry {attempt} for {vid} (pos={pos}): {e}", flush=True)
-                    if headers_sent:
-                        new_url = _resolve_yt_audio_url(vid)
-                        if new_url:
-                            target_url = new_url
+                    if attempt < 5:
+                        # yt-dlp'ye dusmeden once pytubefix ile taze URL al (0.4s)
+                        fresh = _resolve_yt_audio_url(vid)
+                        if fresh:
+                            target_url = fresh
                             _PROXY_CACHE[vid] = (target_url, time.time())
-                        time.sleep(0.2)
-                    else:
-                        break
+                            time.sleep(0.15)
+                            continue
+                    break
 
         if not headers_sent:
             _stream_via_ytdlp(self, vid)

@@ -934,6 +934,7 @@ Image {
                                             Image {
                                                 anchors.fill: parent
                                                 source: modelData.thumb
+                                                sourceSize: Qt.size(160, 160)
                                                 fillMode: Image.PreserveAspectCrop
                                                 asynchronous: true
                                             }
@@ -979,7 +980,7 @@ Image {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: music.playlists
-                        property int cols: width >= 720 ? 4 : (width >= 480 ? 3 : 2)
+                        property int cols: Math.max(2, Math.floor(width / 170))
                         cellWidth: Math.floor(width / cols)
                         cellHeight: cellWidth + 32
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
@@ -1010,6 +1011,7 @@ Image {
                                         Image {
                                             anchors.fill: parent
                                             source: modelData.thumb
+                                            sourceSize: Qt.size(160, 160)
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
                                         }
@@ -1722,7 +1724,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.9"
+                                            text: "1.0.10"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -1879,6 +1881,7 @@ Image {
                                         Image {
                                             anchors.fill: parent
                                             source: modelData.thumb
+                                            sourceSize: Qt.size(160, 160)
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
                                         }
@@ -1983,7 +1986,7 @@ Image {
                             anchors.fill: parent
                             source: {
                                 const u = music.currentTrack.thumb || "";
-                                return u.replace(/=(w\d+-h\d+|s\d+)([^&?]*)$/, "=w1080-h1080$2");
+                                return u.replace(/=(w\d+-h\d+|s\d+)([^&?]*)$/, "=w512-h512$2");
                             }
                             fillMode: Image.PreserveAspectCrop
                             smooth: true
@@ -2172,6 +2175,7 @@ visible: !win.showLyrics
                                     Image {
                                         anchors.fill: parent
                                         source: modelData.thumb
+                                        sourceSize: Qt.size(96, 96)
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                     }
@@ -2428,7 +2432,9 @@ visible: !win.showLyrics
                         Image {
                             anchors.fill: parent
                             source: music.currentTrack.thumb
+                            sourceSize: Qt.size(96, 96)
                             fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
                         }
                     }
 

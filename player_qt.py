@@ -10,10 +10,12 @@ class QtAudioPlayer(QObject):
     playbackEnded = Signal()
     playbackError = Signal(str)
     playbackReady = Signal()
+    audioOutputsChanged = Signal()
 
     def __init__(self, parent=None, volume: int = 80):
         super().__init__(parent)
         self._audio = QAudioOutput(self)
+        self._preferred_device_id = ""
         self._media_devices = QMediaDevices(self)
         self._media_devices.audioOutputsChanged.connect(self._sync_audio_output)
         if hasattr(self._media_devices, "defaultAudioOutputChanged"):
@@ -100,7 +102,32 @@ class QtAudioPlayer(QObject):
         )
 
 
-    def _sync_audio_output(self):
+    def list_audio_outputs(self):
+        items = [{"id": "", "name": "System Default"}]
         default_dev = QMediaDevices.defaultAudioOutput()
-        if self._audio.device() != default_dev:
-            self._audio.setDevice(default_dev)
+        for dev in QMediaDevices.audioOutputs():
+            dev_id = bytes(dev.id()).decode("utf-8", errors="ignore")
+            desc = dev.description() or dev_id
+            if dev == default_dev:
+                desc = f"{desc} (Default)"
+            items.append({"id": dev_id, "name": desc})
+        return items
+
+    def set_audio_output(self, device_id: str):
+        self._preferred_device_id = device_id or ""
+        self._sync_audio_output()
+        self.audioOutputsChanged.emit()
+
+    def get_audio_output_id(self) -> str:
+        return self._preferred_device_id
+
+    def _sync_audio_output(self):
+        target = QMediaDevices.defaultAudioOutput()
+        if self._preferred_device_id:
+            for dev in QMediaDevices.audioOutputs():
+                if bytes(dev.id()).decode("utf-8", errors="ignore") == self._preferred_device_id:
+                    target = dev
+                    break
+        if self._audio.device() != target:
+            self._audio.setDevice(target)
+        self.audioOutputsChanged.emit()

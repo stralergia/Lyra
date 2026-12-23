@@ -1308,7 +1308,7 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.0.7"
+CURRENT_VERSION = "1.0.8"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1330,6 +1330,7 @@ class MusicBackend(QObject):
     statusChanged = Signal()
     nowPlayingChanged = Signal()
     _playUrlSig = Signal(str)
+    audioDevicesChanged = Signal()
     lyricsChanged = Signal()
     positionChanged = Signal()
     authChanged = Signal()
@@ -1408,6 +1409,7 @@ class MusicBackend(QObject):
         self._qt_player = QtAudioPlayer(self, volume=85)
         self._playUrlSig.connect(self._qt_player.play_url)
         self._qt_player.playbackEnded.connect(self._on_track_end)
+        self._qt_player.audioOutputsChanged.connect(self.audioDevicesChanged.emit)
         self._qt_retry_count = 0
         self._qt_retry_vid = ""
         self._qt_retry_inflight = False
@@ -2257,6 +2259,19 @@ class MusicBackend(QObject):
                 self._qt_retry_count = 0
                 self._qt_retry_inflight = False
                 print(f"[LYRA] Oynatma stabilize oldu, retry sayaci sifirlandi ({vid})", flush=True)
+
+    @Property(list, notify=audioDevicesChanged)
+    def audioDevices(self):
+        return self._qt_player.list_audio_outputs()
+
+    @Property(str, notify=audioDevicesChanged)
+    def currentAudioDeviceId(self):
+        return self._qt_player.get_audio_output_id()
+
+    @Slot(str)
+    def setAudioDevice(self, device_id: str):
+        self._qt_player.set_audio_output(device_id)
+
     def _on_qt_playback_error(self, msg: str):
         import time as _t, subprocess
         vid = self._current.get("videoId", "")

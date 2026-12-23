@@ -9,3 +9,15 @@ cache.json
 __pycache__/
 *.pyc
 assets/preview.png
+
+# Build artifacts & backups
+build/
+dist/
+*.bak
+*.spec
+
+# Build artifacts & backups
+build/
+dist/
+*.bak
+*.spec

@@ -1308,7 +1308,7 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.0.10"
+CURRENT_VERSION = "1.0.11"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1384,6 +1384,14 @@ class MusicBackend(QObject):
         self._current_ptitle = ""
         self._saved_pids = set()
         import os
+        if hasattr(self, "_cache") and self._cache:
+            try:
+                if hasattr(self._cache, "clear"):
+                    self._cache.clear()
+                elif hasattr(self._cache, "_mem"):
+                    self._cache._mem.clear()
+            except Exception:
+                pass
         self._url_cache = {}
         self._play_seq = 0
         self._ydl_opts = {
@@ -1520,7 +1528,7 @@ class MusicBackend(QObject):
                     self._yt = yt
                     self._authStateReady.emit(True, "Connected")
                     self.sync_liked_ids()
-                    self.load_home()
+                    self.load_home(force=True)
                     self.load_playlists()
                 else:
                     self._yt = None
@@ -1599,6 +1607,7 @@ class MusicBackend(QObject):
         self._queue = []
         self._queue_index = -1
         self._now_playing = {}
+        self._current = {"title": "No track selected", "artist": "", "thumb": "", "videoId": ""}
         self._position = 0.0
         self._duration = 0.0
         self._is_playing = False
@@ -1607,6 +1616,7 @@ class MusicBackend(QObject):
         self.tracksChanged.emit()
         self.queueChanged.emit()
         self.nowPlayingChanged.emit()
+        self._save_cache()
         try:
             cur = self._current or {}
             t = (cur.get("title") or "").strip()
@@ -1708,7 +1718,7 @@ class MusicBackend(QObject):
         }
 
     @Slot()
-    def load_home(self):
+    def load_home(self, force: bool = False):
         if not self._yt:
             return
         def worker():
@@ -1732,7 +1742,7 @@ class MusicBackend(QObject):
                 except Exception as he:
                     print("History error:", he)
 
-                cached_home = self._cache.get_json("home", "sections_v1", ttl=900)
+                cached_home = None if force else self._cache.get_json("home", "sections_v1", ttl=900)
                 if cached_home:
                     parsed = cached_home
                 else:
@@ -2453,6 +2463,7 @@ class MusicBackend(QObject):
         self._duration = 0.0
         self.nowPlayingChanged.emit()
         self.positionChanged.emit()
+        self._save_cache()
         vid = track["videoId"]
         self.stop_process()
         self._position = 0.0

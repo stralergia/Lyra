@@ -1724,7 +1724,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.10"
+                                            text: "1.0.11"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }

@@ -1308,7 +1308,7 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.0.8"
+CURRENT_VERSION = "1.0.9"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -2240,8 +2240,24 @@ class MusicBackend(QObject):
             return
         if not self._qt_player.is_active:
             return
-        self._position = self._qt_player.position_sec
+        import time as _t
+        guard_until = getattr(self, "_seek_guard_until", 0.0)
+        q_pos = self._qt_player.position_sec
+        if _t.monotonic() < guard_until:
+            g_target = getattr(self, "_seek_guard_target", q_pos)
+            if abs(q_pos - g_target) > 3.0:
+                return
+            self._seek_guard_until = 0.0
+        self._position = q_pos
         self._duration = self._qt_player.duration_sec
+        pending_r = getattr(self, "_pending_seek_ratio", None)
+        if pending_r is not None and self._duration > 0:
+            self._pending_seek_ratio = None
+            target = pending_r * self._duration
+            self._seek_guard_until = _t.monotonic() + 1.2
+            self._seek_guard_target = target
+            self._qt_player.seek_absolute(target)
+            self._position = target
         playing = not self._qt_player.is_paused
         if playing != self._is_playing:
             self._is_playing = playing
@@ -2697,10 +2713,19 @@ class MusicBackend(QObject):
                 pass
             self.nowPlayingChanged.emit()
             return
+        r = max(0.0, min(1.0, float(ratio)))
         if self._duration > 0:
-            target = max(0.0, min(1.0, ratio)) * self._duration
+            import time as _t
+            target = r * self._duration
+            self._pending_seek_ratio = None
+            self._seek_guard_until = _t.monotonic() + 1.2
+            self._seek_guard_target = target
             self._qt_player.seek_absolute(target)
             self._position = target
+            self._is_playing = True
+            self.nowPlayingChanged.emit()
+        else:
+            self._pending_seek_ratio = r
             self.positionChanged.emit()
             mpris = getattr(self, "_mpris", None)
             if mpris and hasattr(mpris, "Seeked"):

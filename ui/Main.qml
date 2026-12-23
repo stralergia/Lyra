@@ -1722,7 +1722,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.8"
+                                            text: "1.0.9"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2241,13 +2241,21 @@ visible: !win.showLyrics
                         id: waveBar
                         Layout.fillWidth: true
                         Layout.preferredHeight: 26
-                        property real progress: music.duration > 0 ? Math.min(1, music.position / music.duration) : 0
-                        Behavior on progress {
-                            enabled: music.isPlaying
-                            SmoothedAnimation {
-                                velocity: 0.05
-                                duration: 250
+                        property bool holdingSeek: false
+                        property real progress: (waveSeekMa.dragging || holdingSeek) ? waveSeekMa.dragRatio : (music.duration > 0 ? Math.min(1, music.position / music.duration) : 0)
+                        Connections {
+                            target: music
+                            function onPositionChanged() {
+                                if (waveBar.holdingSeek && music.duration > 0) {
+                                    var cur = music.position / music.duration
+                                    if (Math.abs(cur - waveSeekMa.dragRatio) < 0.04) {
+                                        waveBar.holdingSeek = false
+                                    }
+                                }
                             }
+                        }
+                        Behavior on progress {
+                            enabled: false
                         }
 
                         Item {
@@ -2368,9 +2376,32 @@ visible: !win.showLyrics
                         }
 
                         MouseArea {
+                            id: waveSeekMa
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: (mouse) => music.seek_ratio(mouse.x / waveBar.width)
+                            preventStealing: true
+                            property bool dragging: false
+                            property real dragRatio: 0
+                            onPressed: (mouse) => {
+                                dragging = true
+                                dragRatio = Math.max(0, Math.min(1, mouse.x / waveBar.width))
+                            }
+                            onPositionChanged: (mouse) => {
+                                if (pressed) {
+                                    dragRatio = Math.max(0, Math.min(1, mouse.x / waveBar.width))
+                                }
+                            }
+                            onReleased: (mouse) => {
+                                var r = Math.max(0, Math.min(1, mouse.x / waveBar.width))
+                                dragRatio = r
+                                waveBar.holdingSeek = true
+                                if (!music.isPlaying) {
+                                    music.toggle_play()
+                                }
+                                music.seek_ratio(r)
+                                dragging = false
+                            }
+                            onCanceled: dragging = false
                         }
                     }
 
@@ -2831,12 +2862,15 @@ visible: !win.showLyrics
                                 sourceSize: Qt.size(54, 54)
                                 smooth: true
                                 mipmap: true
-                                property color c: (volSlider.value <= 0.001) ? win.cMuted : win.cOnSurface
+                                property color c: win.cMuted
                                 source: "data:image/svg+xml;utf8," + encodeURIComponent(
-                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="none" stroke="' + c + '" stroke-width="1.45" stroke-linecap="round">' +
-                                    '<polygon fill="' + c + '" stroke="none" points="2,6 5.5,6 10,2.5 10,15.5 5.5,12 2,12"/>' +
-                                    '<path d="M 13.48 6.53 A 3.2 3.2 0 0 1 13.48 11.47"/>' +
-                                    '<path d="M 14.94 4.92 A 5.8 5.8 0 0 1 14.94 13.08"/>' +
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">' +
+                                    '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>' +
+                                    (volSlider.value <= 0.001
+                                        ? '<line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'
+                                        : (volSlider.value < 50
+                                            ? '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
+                                            : '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>')) +
                                     '</svg>'
                                 )
                             }
@@ -2864,6 +2898,7 @@ visible: !win.showLyrics
                             to: 100
                             value: music.volume
                             Layout.preferredWidth: 96
+                            Layout.leftMargin: -6
                             Layout.preferredHeight: 20
                             onMoved: music.set_volume(Math.round(value))
 
@@ -2942,15 +2977,15 @@ visible: !win.showLyrics
                             color: lyricMa.containsMouse ? win.cSurfaceHigh : "transparent"
                             Item {
                                 anchors.centerIn: parent
-                                width: 19
-                                height: 19
+                                width: 16
+                                height: 16
                                 Image {
                                     anchors.fill: parent
                                     sourceSize: Qt.size(54, 54)
                                     smooth: true
                                     mipmap: true
                                     property color c: win.showLyrics ? win.cPrimary : win.cMuted
-                                    source: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="1.5" width="5" height="8.2" rx="2.5"/><path d="M 3.54 8.92 A 4.6 4.6 0 0 0 12.46 8.92"/><line x1="8" y1="12.1" x2="8" y2="14.5"/><line x1="5.5" y1="14.5" x2="10.5" y2="14.5"/></svg>')
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="' + c + '" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="1.5" width="5" height="8.2" rx="2.5"/><path d="M 3.54 8.92 A 4.6 4.6 0 0 0 12.46 8.92"/><line x1="8" y1="12.1" x2="8" y2="14.5"/><line x1="5.5" y1="14.5" x2="10.5" y2="14.5"/></svg>')
                                 }
                             }
                             MouseArea {

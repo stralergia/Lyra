@@ -32,12 +32,23 @@ class QtAudioPlayer(QObject):
         self._player.setAudioOutput(self._audio)
 
         self._repeat = False
+        self._pending_seek_ms = None
         self._player.positionChanged.connect(lambda ms: self.positionChanged.emit(ms / 1000.0))
         self._player.durationChanged.connect(lambda ms: self.durationChanged.emit(ms / 1000.0))
         self._player.mediaStatusChanged.connect(self._on_media_status)
         self._player.errorOccurred.connect(self._on_error)
 
     def _on_media_status(self, status):
+        if status in (
+            QMediaPlayer.MediaStatus.LoadedMedia,
+            QMediaPlayer.MediaStatus.BufferedMedia,
+        ):
+            if self._pending_seek_ms is not None:
+                target_ms = self._pending_seek_ms
+                self._pending_seek_ms = None
+                self._player.setPosition(target_ms)
+                if self._player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
+                    self._player.play()
         if status == QMediaPlayer.MediaStatus.BufferedMedia:
             self.playbackReady.emit()
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
@@ -76,7 +87,15 @@ class QtAudioPlayer(QObject):
         self._player.setLoops(QMediaPlayer.Loops.Infinite if self._repeat else 1)
 
     def seek_absolute(self, seconds: float):
-        self._player.setPosition(int(max(0.0, seconds) * 1000))
+        target_ms = int(max(0.0, seconds) * 1000)
+        status = self._player.mediaStatus()
+        if self._player.playbackState() == QMediaPlayer.PlaybackState.StoppedState or status not in (
+            QMediaPlayer.MediaStatus.LoadedMedia,
+            QMediaPlayer.MediaStatus.BufferedMedia,
+        ):
+            self._pending_seek_ms = target_ms
+            return
+        self._player.setPosition(target_ms)
 
     def seek_relative(self, delta_seconds: float):
         target = self._player.position() + int(delta_seconds * 1000)

@@ -932,11 +932,48 @@ Image {
                                             color: win.cPrimaryCont
                                             clip: true
                                             Image {
+                                                id: _roundedThumb1
+                                                visible: false
+                                                layer.enabled: true
                                                 anchors.fill: parent
                                                 source: modelData.thumb
                                                 sourceSize: Qt.size(160, 160)
                                                 fillMode: Image.PreserveAspectCrop
                                                 asynchronous: true
+                                            }
+                                            Rectangle {
+                                                id: _roundedThumb1Mask
+                                                anchors.fill: parent
+                                                radius: 10
+                                                visible: false
+                                                layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                            }
+                                            MultiEffect {
+                                                anchors.fill: parent
+                                            anchors.margins: 1
+                                                source: _roundedThumb1
+                                                maskEnabled: true
+                                                maskSource: _roundedThumb1Mask
+                                                maskThresholdMin: 0.5
+                                                maskSpreadAtMin: 0.1
+                                            }
+
+                                            Rectangle {
+
+                                                anchors.fill: parent
+
+                                                radius: parent.radius
+
+                                                color: "transparent"
+
+                                                antialiasing: true
+
+                                                border.width: 1.5
+
+                                                border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+
                                             }
                                         }
 
@@ -1009,11 +1046,48 @@ Image {
                                         color: win.cPrimaryCont
                                         clip: true
                                         Image {
+                                            id: _roundedThumb2
+                                            visible: false
+                                            layer.enabled: true
                                             anchors.fill: parent
                                             source: modelData.thumb
                                             sourceSize: Qt.size(160, 160)
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
+                                        }
+                                        Rectangle {
+                                            id: _roundedThumb2Mask
+                                            anchors.fill: parent
+                                            radius: 10
+                                            visible: false
+                                            layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            source: _roundedThumb2
+                                            maskEnabled: true
+                                            maskSource: _roundedThumb2Mask
+                                            maskThresholdMin: 0.5
+                                            maskSpreadAtMin: 0.1
+                                        }
+
+                                        Rectangle {
+
+                                            anchors.fill: parent
+
+                                            radius: parent.radius
+
+                                            color: "transparent"
+
+                                            antialiasing: true
+
+                                            border.width: 1.5
+
+                                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+
                                         }
                                     }
 
@@ -1270,14 +1344,15 @@ Image {
 
                                 GridLayout {
                                     Layout.fillWidth: true
-                                    columns: 3
+                                    columns: 4
                                     columnSpacing: 12
 
                                     Repeater {
                                         model: [
                                             { id: "caelestia", label: "Caelestia" },
                                             { id: "dark",      label: "Dark" },
-                                            { id: "light",     label: "Light" }
+                                            { id: "light",     label: "Light" },
+                                            { id: "custom",    label: "Custom" }
                                         ]
 
                                         delegate: ColumnLayout {
@@ -1286,22 +1361,22 @@ Image {
                                             spacing: 6
 
                                             readonly property bool isCaelestia: modelData.id === "caelestia"
+                                            readonly property bool isCustom: modelData.id === "custom"
                                             readonly property bool isDark: modelData.id === "dark"
                                             readonly property bool isSelected: theme.preset === modelData.id
 
-                                            // Caelestia seciliyken canli win.c* property'lerini kullanir -> aninda guncellenir
                                             readonly property color pBg: isCaelestia
                                                 ? (isSelected ? win.cBg : (theme.dynamic_col("background") || "#14191f"))
-                                                : (isDark ? "#0e0e11" : "#f2f2f0")
+                                                : (isCustom ? (win._themeRev, Qt.hsla(theme.custom_bg_hue()/360.0, 0.20, theme.custom_bg_tone()/100.0, 1.0)) : (isDark ? "#0e0e11" : "#f2f2f0"))
                                             readonly property color pSide: isCaelestia
                                                 ? (isSelected ? win.cSurface : (theme.dynamic_col("surfaceContainer") || "#1d242d"))
-                                                : (isDark ? "#16161a" : "#e7e7e2")
+                                                : (isCustom ? (win._themeRev, Qt.hsla(theme.custom_bg_hue()/360.0, 0.18, Math.min(0.96, Math.max(0.08, theme.custom_bg_tone()/100.0 + (theme.custom_bg_tone() >= 58 ? -0.07 : 0.08))), 1.0)) : (isDark ? "#16161a" : "#e7e7e2"))
                                             readonly property color pAccent: isCaelestia
                                                 ? (isSelected ? win.cPrimary : (theme.dynamic_col("primary") || "#7fb5e6"))
                                                 : win._liveAccent
                                             readonly property color pMuted: isCaelestia
                                                 ? (isSelected ? win.cMuted : (theme.dynamic_col("onSurfaceVariant") || "#58687a"))
-                                                : (isDark ? "#52525e" : "#9c9ca6")
+                                                : (isCustom ? (win._themeRev, Qt.hsla(theme.custom_bg_hue()/360.0, 0.10, theme.custom_bg_tone() >= 58 ? 0.34 : 0.68, 1.0)) : (isDark ? "#52525e" : "#9c9ca6"))
 
                                             Rectangle {
                                                 Layout.fillWidth: true
@@ -1446,82 +1521,346 @@ Image {
                                 }
 
                                 // Tek Accent Color bari (Dark veya Light seciliyken gorunur)
-                                RowLayout {
-                                    visible: theme.preset === "dark" || theme.preset === "light"
+                                // --- Accent Group (Color + Tone) ---
+                                Rectangle {
+                                    visible: theme.preset === "dark" || theme.preset === "light" || theme.preset === "custom"
                                     Layout.fillWidth: true
-                                    spacing: 12
+                                    implicitHeight: accentGroupCol.implicitHeight + 20
+                                    radius: 10
+                                    color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.04)
+                                    border.width: 1
+                                    border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
 
-                                    Text {
-                                        text: "Accent"
-                                        font.pixelSize: 13
-                                        color: win.cOnSurface
-                                        Layout.preferredWidth: 58
+                                    ColumnLayout {
+                                        id: accentGroupCol
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 10
+
+                                        Text {
+                                            text: "Accent"
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            color: win.cMuted
+                                        }
+
+                                        // Accent Color (Hue)
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 12
+
+                                            Text {
+                                                text: "Color"
+                                                font.pixelSize: 13
+                                                color: win.cOnSurface
+                                                Layout.preferredWidth: 58
+                                            }
+
+                                            Rectangle {
+                                                width: 22; height: 22; radius: 6
+                                                color: Qt.hsla(accentBar.posT, 0.80, 0.55, 1.0)
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.45)
+                                            }
+
+                                            Rectangle {
+                                                id: accentBar
+                                                Layout.fillWidth: true
+                                                height: 18
+                                                radius: 6
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.35)
+                                                property real posT: {
+                                                    win._themeRev
+                                                    const c = Qt.color(theme.accent_color())
+                                                    return c.hslHue < 0 ? 0.5 : c.hslHue
+                                                }
+                                                property bool dragging: false
+
+                                                gradient: Gradient {
+                                                    orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0.00; color: "#ff453a" }
+                                                    GradientStop { position: 0.17; color: "#ffd60a" }
+                                                    GradientStop { position: 0.33; color: "#30d158" }
+                                                    GradientStop { position: 0.50; color: "#64d2ff" }
+                                                    GradientStop { position: 0.67; color: "#0a84ff" }
+                                                    GradientStop { position: 0.83; color: "#bf5af2" }
+                                                    GradientStop { position: 1.00; color: "#ff375f" }
+                                                }
+
+                                                function applyAccent() {
+                                                    const light = 0.25 + accentToneBar.posT * 0.60 // 0.25..0.85
+                                                    const c = Qt.hsla(accentBar.posT, 0.80, light, 1.0)
+                                                    const hex = "#" +
+                                                        Math.round(c.r * 255).toString(16).padStart(2, "0") +
+                                                        Math.round(c.g * 255).toString(16).padStart(2, "0") +
+                                                        Math.round(c.b * 255).toString(16).padStart(2, "0")
+                                                    win._liveAccent = hex
+                                                    theme.set_accent_color(hex)
+                                                    win._themeTick++
+                                                }
+
+                                                function applyAt(mx) {
+                                                    posT = Math.max(0, Math.min(1, mx / Math.max(1, accentBar.width)))
+                                                    applyAccent()
+                                                }
+
+                                                Rectangle {
+                                                    width: 8
+                                                    height: parent.height + 6
+                                                    y: -3
+                                                    radius: 4
+                                                    color: "#ffffff"
+                                                    border.width: 2
+                                                    border.color: "#111111"
+                                                    x: Math.max(0, Math.min(accentBar.width - width, accentBar.posT * accentBar.width - width / 2))
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    preventStealing: true
+                                                    onPressed: (m) => { accentBar.dragging = true; accentBar.applyAt(m.x) }
+                                                    onPositionChanged: (m) => { if (accentBar.dragging) accentBar.applyAt(m.x) }
+                                                    onReleased: accentBar.dragging = false
+                                                    onCanceled: accentBar.dragging = false
+                                                }
+                                            }
+                                        }
+
+                                        // Accent Tone (Lightness)
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 12
+
+                                            Text {
+                                                text: "Tone"
+                                                font.pixelSize: 13
+                                                color: win.cOnSurface
+                                                Layout.preferredWidth: 58
+                                            }
+
+                                            Rectangle {
+                                                width: 22; height: 22; radius: 6
+                                                color: win._liveAccent
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.45)
+                                            }
+
+                                            Rectangle {
+                                                id: accentToneBar
+                                                Layout.fillWidth: true
+                                                height: 18
+                                                radius: 6
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.35)
+                                                property real posT: {
+                                                    win._themeRev
+                                                    const c = Qt.color(theme.accent_color())
+                                                    return Math.max(0, Math.min(1, (c.hslLightness - 0.25) / 0.60))
+                                                }
+                                                property bool dragging: false
+
+                                                gradient: Gradient {
+                                                    orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0.00; color: Qt.hsla(accentBar.posT, 0.80, 0.25, 1.0) }
+                                                    GradientStop { position: 0.50; color: Qt.hsla(accentBar.posT, 0.80, 0.55, 1.0) }
+                                                    GradientStop { position: 1.00; color: Qt.hsla(accentBar.posT, 0.80, 0.85, 1.0) }
+                                                }
+
+                                                function applyAt(mx) {
+                                                    posT = Math.max(0, Math.min(1, mx / Math.max(1, accentToneBar.width)))
+                                                    accentBar.applyAccent()
+                                                }
+
+                                                Rectangle {
+                                                    width: 8
+                                                    height: parent.height + 6
+                                                    y: -3
+                                                    radius: 4
+                                                    color: "#ffffff"
+                                                    border.width: 2
+                                                    border.color: "#111111"
+                                                    x: Math.max(0, Math.min(accentToneBar.width - width, accentToneBar.posT * accentToneBar.width - width / 2))
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    preventStealing: true
+                                                    onPressed: (m) => { accentToneBar.dragging = true; accentToneBar.applyAt(m.x) }
+                                                    onPositionChanged: (m) => { if (accentToneBar.dragging) accentToneBar.applyAt(m.x) }
+                                                    onReleased: accentToneBar.dragging = false
+                                                    onCanceled: accentToneBar.dragging = false
+                                                }
+                                            }
+                                        }
                                     }
+                                }
 
-                                    Rectangle {
-                                        width: 22; height: 22; radius: 6
-                                        color: win._liveAccent
-                                        border.width: 1
-                                        border.color: Qt.rgba(0.5, 0.5, 0.5, 0.45)
-                                    }
+                                // --- Custom Theme: Background Group (Color + Tone) ---
+                                Rectangle {
+                                    visible: theme.preset === "custom"
+                                    Layout.fillWidth: true
+                                    implicitHeight: bgGroupCol.implicitHeight + 20
+                                    radius: 10
+                                    color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.04)
+                                    border.width: 1
+                                    border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
 
-                                    Rectangle {
-                                        id: accentBar
-                                        Layout.fillWidth: true
-                                        height: 18
-                                        radius: 6
-                                        border.width: 1
-                                        border.color: Qt.rgba(0.5, 0.5, 0.5, 0.35)
-                                        property real posT: {
-                                            win._themeRev
-                                            const c = Qt.color(theme.accent_color())
-                                            return c.hslHue < 0 ? 0.5 : c.hslHue
-                                        }
-                                        property bool dragging: false
+                                    ColumnLayout {
+                                        id: bgGroupCol
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 10
 
-                                        gradient: Gradient {
-                                            orientation: Gradient.Horizontal
-                                            GradientStop { position: 0.00; color: "#ff453a" }
-                                            GradientStop { position: 0.17; color: "#ffd60a" }
-                                            GradientStop { position: 0.33; color: "#30d158" }
-                                            GradientStop { position: 0.50; color: "#64d2ff" }
-                                            GradientStop { position: 0.67; color: "#0a84ff" }
-                                            GradientStop { position: 0.83; color: "#bf5af2" }
-                                            GradientStop { position: 1.00; color: "#ff375f" }
+                                        Text {
+                                            text: "Background"
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            color: win.cMuted
                                         }
 
-                                        function applyAt(mx) {
-                                            const t = Math.max(0, Math.min(1, mx / Math.max(1, accentBar.width)))
-                                            posT = t
-                                            const c = Qt.hsla(t, 0.80, theme.preset === "light" ? 0.48 : 0.68, 1.0)
-                                            const hex = "#" +
-                                                Math.round(c.r * 255).toString(16).padStart(2, "0") +
-                                                Math.round(c.g * 255).toString(16).padStart(2, "0") +
-                                                Math.round(c.b * 255).toString(16).padStart(2, "0")
-                                            win._liveAccent = hex
-                                            theme.set_accent_color(hex)
-                                            win._themeTick++
+                                        // --- Custom Theme: Background Hue Slider ---
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 12
+
+                                            Text {
+                                                text: "Color"
+                                                font.pixelSize: 13
+                                                color: win.cOnSurface
+                                                Layout.preferredWidth: 58
+                                            }
+
+                                            Rectangle {
+                                                width: 22; height: 22; radius: 6
+                                                color: Qt.hsla(customHueBar.posT, 0.28, 0.50, 1.0)
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.45)
+                                            }
+
+                                            Rectangle {
+                                                id: customHueBar
+                                                Layout.fillWidth: true
+                                                height: 18
+                                                radius: 6
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.35)
+                                                property real posT: {
+                                                    win._themeRev
+                                                    return theme.custom_bg_hue() / 360.0
+                                                }
+                                                property bool dragging: false
+
+                                                gradient: Gradient {
+                                                    orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0.00; color: "#ff453a" }
+                                                    GradientStop { position: 0.17; color: "#ffd60a" }
+                                                    GradientStop { position: 0.33; color: "#30d158" }
+                                                    GradientStop { position: 0.50; color: "#64d2ff" }
+                                                    GradientStop { position: 0.67; color: "#0a84ff" }
+                                                    GradientStop { position: 0.83; color: "#bf5af2" }
+                                                    GradientStop { position: 1.00; color: "#ff375f" }
+                                                }
+
+                                                function applyAt(mx) {
+                                                    const t = Math.max(0, Math.min(1, mx / Math.max(1, customHueBar.width)))
+                                                    posT = t
+                                                    theme.set_custom_bg(t * 360.0, customToneBar.posT * 92.0 + 4.0)
+                                                    win._themeTick++
+                                                }
+
+                                                Rectangle {
+                                                    width: 8
+                                                    height: parent.height + 6
+                                                    y: -3
+                                                    radius: 4
+                                                    color: "#ffffff"
+                                                    border.width: 2
+                                                    border.color: "#111111"
+                                                    x: Math.max(0, Math.min(customHueBar.width - width, customHueBar.posT * customHueBar.width - width / 2))
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    preventStealing: true
+                                                    onPressed: (m) => { customHueBar.dragging = true; customHueBar.applyAt(m.x) }
+                                                    onPositionChanged: (m) => { if (customHueBar.dragging) customHueBar.applyAt(m.x) }
+                                                    onReleased: customHueBar.dragging = false
+                                                    onCanceled: customHueBar.dragging = false
+                                                }
+                                            }
                                         }
 
-                                        Rectangle {
-                                            width: 8
-                                            height: parent.height + 6
-                                            y: -3
-                                            radius: 4
-                                            color: "#ffffff"
-                                            border.width: 2
-                                            border.color: "#111111"
-                                            x: Math.max(0, Math.min(accentBar.width - width, accentBar.posT * accentBar.width - width / 2))
-                                        }
+                                        // --- Custom Theme: Background Tone (Dark <-> Light) Slider ---
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 12
 
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            preventStealing: true
-                                            onPressed: (m) => { accentBar.dragging = true; accentBar.applyAt(m.x) }
-                                            onPositionChanged: (m) => { if (accentBar.dragging) accentBar.applyAt(m.x) }
-                                            onReleased: accentBar.dragging = false
-                                            onCanceled: accentBar.dragging = false
+                                            Text {
+                                                text: "Tone"
+                                                font.pixelSize: 13
+                                                color: win.cOnSurface
+                                                Layout.preferredWidth: 58
+                                            }
+
+                                            Rectangle {
+                                                width: 22; height: 22; radius: 6
+                                                color: win.cBg
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.45)
+                                            }
+
+                                            Rectangle {
+                                                id: customToneBar
+                                                Layout.fillWidth: true
+                                                height: 18
+                                                radius: 6
+                                                border.width: 1
+                                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.35)
+                                                property real posT: {
+                                                    win._themeRev
+                                                    return Math.max(0, Math.min(1, (theme.custom_bg_tone() - 4.0) / 92.0))
+                                                }
+                                                property bool dragging: false
+
+                                                gradient: Gradient {
+                                                    orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0.00; color: Qt.hsla(customHueBar.posT, 0.28, 0.06, 1.0) }
+                                                    GradientStop { position: 0.50; color: Qt.hsla(customHueBar.posT, 0.25, 0.48, 1.0) }
+                                                    GradientStop { position: 1.00; color: Qt.hsla(customHueBar.posT, 0.20, 0.94, 1.0) }
+                                                }
+
+                                                function applyAt(mx) {
+                                                    const t = Math.max(0, Math.min(1, mx / Math.max(1, customToneBar.width)))
+                                                    posT = t
+                                                    theme.set_custom_bg(customHueBar.posT * 360.0, t * 92.0 + 4.0)
+                                                    win._themeTick++
+                                                }
+
+                                                Rectangle {
+                                                    width: 8
+                                                    height: parent.height + 6
+                                                    y: -3
+                                                    radius: 4
+                                                    color: "#ffffff"
+                                                    border.width: 2
+                                                    border.color: "#111111"
+                                                    x: Math.max(0, Math.min(customToneBar.width - width, customToneBar.posT * customToneBar.width - width / 2))
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    preventStealing: true
+                                                    onPressed: (m) => { customToneBar.dragging = true; customToneBar.applyAt(m.x) }
+                                                    onPositionChanged: (m) => { if (customToneBar.dragging) customToneBar.applyAt(m.x) }
+                                                    onReleased: customToneBar.dragging = false
+                                                    onCanceled: customToneBar.dragging = false
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1724,7 +2063,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.0.11"
+                                            text: "1.1.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -1879,11 +2218,48 @@ Image {
                                         color: win.cPrimaryCont
                                         clip: true
                                         Image {
+                                            id: _roundedThumb3
+                                            visible: false
+                                            layer.enabled: true
                                             anchors.fill: parent
                                             source: modelData.thumb
                                             sourceSize: Qt.size(160, 160)
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
+                                        }
+                                        Rectangle {
+                                            id: _roundedThumb3Mask
+                                            anchors.fill: parent
+                                            radius: 10
+                                            visible: false
+                                            layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            source: _roundedThumb3
+                                            maskEnabled: true
+                                            maskSource: _roundedThumb3Mask
+                                            maskThresholdMin: 0.5
+                                            maskSpreadAtMin: 0.1
+                                        }
+
+                                        Rectangle {
+
+                                            anchors.fill: parent
+
+                                            radius: parent.radius
+
+                                            color: "transparent"
+
+                                            antialiasing: true
+
+                                            border.width: 1.5
+
+                                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+
                                         }
                                     }
 
@@ -1984,6 +2360,8 @@ Image {
                         Image {
                             id: nowPlayingImg
                             anchors.fill: parent
+                            visible: false
+                            layer.enabled: true
                             source: {
                                 const u = music.currentTrack.thumb || "";
                                 return u.replace(/=(w\d+-h\d+|s\d+)([^&?]*)$/, "=w512-h512$2");
@@ -1997,6 +2375,36 @@ Image {
                                 Math.max(512, Math.round(width * 2)),
                                 Math.max(512, Math.round(height * 2))
                             )
+                        }
+
+                        Rectangle {
+                            id: nowPlayingMask
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: parent.radius - 1
+                            visible: false
+                            layer.enabled: true
+                            antialiasing: true
+                            layer.smooth: true
+                        }
+
+                        MultiEffect {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            source: nowPlayingImg
+                            maskEnabled: true
+                            maskSource: nowPlayingMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 0.1
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            color: "transparent"
+                            antialiasing: true
+                            border.width: 1.5
+                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
                         }
                     }
 
@@ -2173,11 +2581,48 @@ visible: !win.showLyrics
                                     color: win.cSurfaceHigh
                                     clip: true
                                     Image {
+                                        id: _roundedThumb4
+                                        visible: false
+                                        layer.enabled: true
                                         anchors.fill: parent
                                         source: modelData.thumb
                                         sourceSize: Qt.size(96, 96)
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
+                                    }
+                                    Rectangle {
+                                        id: _roundedThumb4Mask
+                                        anchors.fill: parent
+                                        radius: 7
+                                        visible: false
+                                        layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                    }
+                                    MultiEffect {
+                                        anchors.fill: parent
+                                            anchors.margins: 1
+                                        source: _roundedThumb4
+                                        maskEnabled: true
+                                        maskSource: _roundedThumb4Mask
+                                        maskThresholdMin: 0.5
+                                        maskSpreadAtMin: 0.1
+                                    }
+
+                                    Rectangle {
+
+                                        anchors.fill: parent
+
+                                        radius: parent.radius
+
+                                        color: "transparent"
+
+                                        antialiasing: true
+
+                                        border.width: 1.5
+
+                                        border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+
                                     }
                                 }
                                 ColumnLayout {
@@ -2430,11 +2875,48 @@ visible: !win.showLyrics
                         color: win.cPrimaryCont
                         clip: true
                         Image {
+                            id: _roundedThumb5
+                            visible: false
+                            layer.enabled: true
                             anchors.fill: parent
                             source: music.currentTrack.thumb
                             sourceSize: Qt.size(96, 96)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
+                        }
+                        Rectangle {
+                            id: _roundedThumb5Mask
+                            anchors.fill: parent
+                            radius: 10
+                            visible: false
+                            layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                        }
+                        MultiEffect {
+                            anchors.fill: parent
+                                            anchors.margins: 1
+                            source: _roundedThumb5
+                            maskEnabled: true
+                            maskSource: _roundedThumb5Mask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 0.1
+                        }
+
+                        Rectangle {
+
+                            anchors.fill: parent
+
+                            radius: parent.radius
+
+                            color: "transparent"
+
+                            antialiasing: true
+
+                            border.width: 1.5
+
+                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+
                         }
                     }
 

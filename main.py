@@ -265,9 +265,11 @@ class ThemeBridge(QObject):
     @Slot(str)
     def set_preset(self, name):
         name = str(name or "caelestia").lower()
-        if name not in STOCK_THEMES:
+        if name != "custom" and name not in STOCK_THEMES:
             name = "caelestia"
         self._preset = name
+        if name == "custom" and not hasattr(self, "_custom_colors"):
+            self._custom_colors = self._load_custom_colors()
         if not hasattr(self, "_transparent"):
             _, self._transparent, self._light_mode = self._load_theme_prefs()
         self._save_theme_prefs(self._preset, self._transparent, getattr(self, "_light_mode", False))
@@ -313,13 +315,13 @@ class ThemeBridge(QObject):
                     return c
         except Exception:
             pass
-        return dict(STOCK_THEMES["custom"])
+        return dict(STOCK_THEMES.get("custom", STOCK_THEMES.get("dark", {})))
 
     @Slot(str, result=str)
     def custom_col(self, key):
         if not hasattr(self, "_custom_colors"):
             self._custom_colors = self._load_custom_colors()
-        return str(self._custom_colors.get(key, STOCK_THEMES["custom"].get(key, "#888888")))
+        return str(self._custom_colors.get(key, STOCK_THEMES.get("custom", STOCK_THEMES.get("dark", {})).get(key, "#888888")))
 
     @Slot(str, str)
     def set_custom_col(self, key, hex_val):
@@ -336,6 +338,137 @@ class ThemeBridge(QObject):
             sp = self._theme_settings_path()
             d = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
             d["custom_colors"] = self._custom_colors
+            sp.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+        self.themeChanged.emit()
+
+    def _load_custom_bg_params(self):
+        try:
+            import json
+            sp = self._theme_settings_path()
+            if sp.exists():
+                d = json.loads(sp.read_text(encoding="utf-8"))
+                return float(d.get("custom_bg_hue", 220.0)), float(d.get("custom_bg_tone", 12.0))
+        except Exception:
+            pass
+        return 220.0, 12.0
+
+    @Slot(result=float)
+    def custom_bg_hue(self):
+        if not hasattr(self, "_custom_bg_hue"):
+            self._custom_bg_hue, self._custom_bg_tone = self._load_custom_bg_params()
+        return self._custom_bg_hue
+
+    @Slot(result=float)
+    def custom_bg_tone(self):
+        if not hasattr(self, "_custom_bg_tone"):
+            self._custom_bg_hue, self._custom_bg_tone = self._load_custom_bg_params()
+        return self._custom_bg_tone
+
+    @Slot(float, float)
+    def set_custom_bg(self, hue, tone):
+        import colorsys, json
+        h = (float(hue) % 360.0) / 360.0
+        t = max(4.0, min(96.0, float(tone)))  # 0..100
+        self._custom_bg_hue = float(hue) % 360.0
+        self._custom_bg_tone = t
+
+        def _hex(lightness, sat):
+            l = max(0.0, min(1.0, lightness / 100.0))
+            s = max(0.0, min(1.0, sat))
+            r, g, b = colorsys.hls_to_rgb(h, l, s)
+            return f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
+
+        is_light = t >= 58.0
+        # Caelestia tarzı düşük/dengeli doygunluk ve yumuşak katman farkları
+        sat_bg = 0.16 if is_light else 0.20
+        sat_surf = 0.14 if is_light else 0.18
+        step = -3.8 if is_light else 4.2
+
+        pal = {
+            "background": _hex(t, sat_bg),
+            "surface": _hex(t + step * 0.8, sat_surf),
+            "surfaceContainerLow": _hex(t + step * 1.1, sat_surf),
+            "surfaceContainer": _hex(t + step * 1.9, sat_surf),
+            "surfaceContainerHigh": _hex(t + step * 2.9, sat_surf),
+            "surfaceContainerHighest": _hex(t + step * 3.9, sat_surf),
+            "onSurface": _hex(12.0, 0.10) if is_light else _hex(92.0, 0.08),
+            "onSurfaceVariant": _hex(34.0, 0.10) if is_light else _hex(68.0, 0.10),
+            "outline": _hex(t - 14.0 if is_light else t + 16.0, 0.12),
+            "outlineVariant": _hex(t - 9.0 if is_light else t + 11.0, 0.10),
+        }
+        self._custom_colors = pal
+        try:
+            sp = self._theme_settings_path()
+            d = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+            d["custom_bg_hue"] = self._custom_bg_hue
+            d["custom_bg_tone"] = self._custom_bg_tone
+            d["custom_colors"] = pal
+            sp.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+        self.themeChanged.emit()
+
+    def _load_custom_bg_params(self):
+        try:
+            import json
+            sp = self._theme_settings_path()
+            if sp.exists():
+                d = json.loads(sp.read_text(encoding="utf-8"))
+                return float(d.get("custom_bg_hue", 220.0)), float(d.get("custom_bg_tone", 12.0))
+        except Exception:
+            pass
+        return 220.0, 12.0
+
+    @Slot(result=float)
+    def custom_bg_hue(self):
+        if not hasattr(self, "_custom_bg_hue"):
+            self._custom_bg_hue, self._custom_bg_tone = self._load_custom_bg_params()
+        return self._custom_bg_hue
+
+    @Slot(result=float)
+    def custom_bg_tone(self):
+        if not hasattr(self, "_custom_bg_tone"):
+            self._custom_bg_hue, self._custom_bg_tone = self._load_custom_bg_params()
+        return self._custom_bg_tone
+
+    @Slot(float, float)
+    def set_custom_bg(self, hue, tone):
+        import colorsys, json
+        h = (float(hue) % 360.0) / 360.0
+        t = max(4.0, min(96.0, float(tone)))  # 0..100
+        self._custom_bg_hue = float(hue) % 360.0
+        self._custom_bg_tone = t
+
+        def _hex(lightness, sat):
+            l = max(0.0, min(1.0, lightness / 100.0))
+            s = max(0.0, min(1.0, sat))
+            r, g, b = colorsys.hls_to_rgb(h, l, s)
+            return f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
+
+        is_light = t >= 55.0
+        sat_bg = 0.22 if is_light else 0.28
+        sat_surf = 0.20 if is_light else 0.24
+        step = -4.0 if is_light else 4.5
+
+        pal = {
+            "background": _hex(t, sat_bg),
+            "surface": _hex(t + step, sat_surf),
+            "surfaceContainer": _hex(t + step * 1.8, sat_surf),
+            "surfaceContainerHigh": _hex(t + step * 2.8, sat_surf),
+            "surfaceContainerHighest": _hex(t + step * 3.8, sat_surf),
+            "onSurface": "#16161a" if is_light else "#f0f0f5",
+            "onSurfaceVariant": "#4b4b57" if is_light else "#a0a0b0",
+            "outline": _hex(t - 18.0 if is_light else t + 20.0, 0.14),
+        }
+        self._custom_colors = pal
+        try:
+            sp = self._theme_settings_path()
+            d = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+            d["custom_bg_hue"] = self._custom_bg_hue
+            d["custom_bg_tone"] = self._custom_bg_tone
+            d["custom_colors"] = pal
             sp.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
         except Exception:
             pass
@@ -376,7 +509,35 @@ class ThemeBridge(QObject):
     def col(self, name, fallback="#888888"):
         preset = self.preset
         is_light = self.lightMode
-        pal = STOCK_THEMES.get(preset)
+        if preset == "custom":
+            if not hasattr(self, "_custom_colors"):
+                self._custom_colors = self._load_custom_colors()
+            pal = self._custom_colors
+        elif preset == "light":
+            import colorsys
+            ah = self.accent_color().lstrip("#")
+            try:
+                r, g, b = int(ah[0:2], 16) / 255.0, int(ah[2:4], 16) / 255.0, int(ah[4:6], 16) / 255.0
+                h, _, _ = colorsys.rgb_to_hls(r, g, b)
+            except Exception:
+                h = 0.0
+            def _lt(lightness, sat):
+                rr, gg, bb = colorsys.hls_to_rgb(h, lightness, sat)
+                return f"#{int(rr*255):02x}{int(gg*255):02x}{int(bb*255):02x}"
+            pal = {
+                "background": _lt(0.955, 0.28),
+                "surface": _lt(0.935, 0.26),
+                "surfaceContainerLow": _lt(0.925, 0.24),
+                "surfaceContainer": _lt(0.910, 0.24),
+                "surfaceContainerHigh": _lt(0.890, 0.22),
+                "surfaceContainerHighest": _lt(0.865, 0.22),
+                "onSurface": _lt(0.14, 0.14),
+                "onSurfaceVariant": _lt(0.36, 0.12),
+                "outline": _lt(0.80, 0.16),
+                "outlineVariant": _lt(0.86, 0.14),
+            }
+        else:
+            pal = STOCK_THEMES.get(preset)
         if pal and name == "primary":
             return self.accent_color()
         if pal:
@@ -769,7 +930,7 @@ class DiscordIPC:
 
         act = {
             "type": 2,
-            "name": f"{artist_fit} - {title_fit}"[:128],
+            "name": "Lyra",
             "details": title_fit,
             "state": artist_fit,
             "timestamps": timestamps,
@@ -780,7 +941,6 @@ class DiscordIPC:
         if thumb_clean.startswith("https://") and len(thumb_clean) <= 300:
             act["assets"] = {
                 "large_image": thumb_clean,
-                "large_text": title_fit,
             }
         key = (title_fit, artist_fit, act.get("assets", {}).get("large_image", ""))
         print(f"[LYRA RPC] SET_ACTIVITY: {act}", flush=True)
@@ -1308,7 +1468,7 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.0.11"
+CURRENT_VERSION = "1.1.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1421,6 +1581,7 @@ class MusicBackend(QObject):
         self._qt_retry_count = 0
         self._qt_retry_vid = ""
         self._qt_retry_inflight = False
+        self._pending_seek = 0.0
         self._qt_failed_vids = {}
         self._qt_last_good_ts = 0.0
         self._qt_ytdlp_tried_vids = set()
@@ -2278,6 +2439,14 @@ class MusicBackend(QObject):
         import time as _t
         self._qt_last_good_ts = _t.monotonic()
         vid = self._current.get("videoId", "")
+        if getattr(self, "_pending_seek", 0.0) > 2.0:
+            target = self._pending_seek
+            self._pending_seek = 0.0
+            try:
+                self.seek(target)
+                print(f"[LYRA] Kopan akistan sonra {target:.1f}s konumuna sarildi ({vid})", flush=True)
+            except Exception as _se:
+                print(f"[LYRA] Pending seek hatasi: {_se}", flush=True)
         if vid and self._qt_retry_vid == vid and self._qt_retry_count > 0:
             # Sadece akış gerçekten tutunduktan sonra sıfırla
             pos = getattr(self._qt_player, "position_sec", 0.0) or 0.0
@@ -2360,6 +2529,10 @@ class MusicBackend(QObject):
         self._qt_retry_count += 1
         attempt = self._qt_retry_count
         cur = dict(self._current)
+
+        resume_pos = max(pos, float(getattr(self, "_position", 0.0) or 0.0))
+        if resume_pos > 2.0:
+            self._pending_seek = resume_pos
 
         def _run_retry(c=cur, v=vid):
             self._qt_retry_inflight = False

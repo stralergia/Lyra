@@ -2,7 +2,7 @@
 
 A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6 / QML**, and **QtMultimedia** (`QMediaPlayer`). Designed to run cleanly across any Wayland compositor or X11 desktop environment with live **Caelestia Shell** theming and full MPRIS2 integration.
 
-![Lyra preview](https://github.com/user-attachments/assets/1c5e2d06-13af-49a3-8ecb-315308fe7a45)
+![Lyra preview](https://github.com/user-attachments/assets/0ceb94d5-d094-4b9e-85a0-fb5685632aa2)
 
 ## Highlights
 

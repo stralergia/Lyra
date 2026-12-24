@@ -1763,6 +1763,7 @@ class MusicBackend(QObject):
         self._url_cache = {}
         self._downloading = set()
         self._logged_in = False
+        self._yt = None
         self._playlists = []
         self._sections = []
         self._tracks = []
@@ -1949,7 +1950,7 @@ class MusicBackend(QObject):
 
     @Slot()
     def load_liked(self):
-        if not self._yt:
+        if not self._yt or not self._logged_in:
             self._set_status("Sign in required (Settings)")
             return
         def worker():
@@ -1970,7 +1971,7 @@ class MusicBackend(QObject):
 
     @Slot()
     def load_playlists(self):
-        if not self._yt:
+        if not self._yt or not self._logged_in:
             return
         def worker():
             try:

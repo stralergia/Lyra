@@ -2968,36 +2968,53 @@ visible: !win.showLyrics
                     Item { Layout.fillWidth: true }
 
                     RowLayout {
-                        spacing: 18
-                        // PREV (Vektör)
-                        Item {
-                            Layout.preferredWidth: 22
-                            Layout.preferredHeight: 22
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
-                                anchors.fill: parent
-                                property color c: win.cOnSurface
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.fillStyle = c
-                                    ctx.fillRect(3, 4, 2.5, 14)
-                                    ctx.beginPath()
-                                    ctx.moveTo(18, 4); ctx.lineTo(7, 11); ctx.lineTo(18, 18); ctx.closePath(); ctx.fill()
-                                }
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.prev_track() }
-                        }
-                        // PLAY / PAUSE (Vektör)
+                        spacing: 14
+                        // PREV (Vektör - Yuvarlatılmış)
                         Rectangle {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-                            radius: 20
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            radius: 17
+                            color: prevMa.containsMouse ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.14)
+                                                        : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.06)
+                            border.width: 1
+                            border.color: prevMa.containsMouse ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.24)
+                                                               : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.12)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                            Image {
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                sourceSize: Qt.size(48, 48)
+                                smooth: true
+                                mipmap: true
+                                property color c: win.cOnSurface
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+                                    '<rect x="5" y="5" width="2.4" height="14" rx="1.2" fill="' + c + '"/>' +
+                                    '<path d="M18.2 6.6L10 11.4a0.7 0.7 0 0 0 0 1.2l8.2 4.8c0.5 0.3 1.1-0.1 1.1-0.6V7.2c0-0.5-0.6-0.9-1.1-0.6z" fill="' + c + '" stroke="' + c + '" stroke-width="1" stroke-linejoin="round"/>' +
+                                    '</svg>'
+                                )
+                            }
+                            MouseArea {
+                                id: prevMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: music.prev_track()
+                            }
+                        }
+
+                        // PLAY / PAUSE (Vektör - Yuvarlatılmış)
+                        Rectangle {
+                            Layout.preferredWidth: 42
+                            Layout.preferredHeight: 42
+                            radius: 21
                             color: win.cPrimary
                             Image {
                                 anchors.centerIn: parent
+                                anchors.horizontalCenterOffset: playing ? 0 : 1
                                 width: 18
                                 height: 18
                                 sourceSize: Qt.size(54, 54)
@@ -3006,35 +3023,58 @@ visible: !win.showLyrics
                                 property bool playing: (typeof music !== "undefined" && music.isPlaying !== undefined) ? music.isPlaying : false
                                 property color c: win.cOnPrimary
                                 source: "data:image/svg+xml;utf8," + encodeURIComponent(
-                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="' + c + '">' +
-                                    (playing ? '<rect x="5" y="4" width="3.4" height="12" rx="1"/><rect x="11.6" y="4" width="3.4" height="12" rx="1"/>' : '<polygon points="6,4 16,10 6,16"/>') +
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="' + c + '">' +
+                                    (playing
+                                        ? '<rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/>'
+                                        : '<path d="M7.5 5.8l11 5.6a0.7 0.7 0 0 1 0 1.2l-11 5.6c-0.5 0.3-1-0.1-1-0.6V6.4c0-0.5 0.5-0.9 1-0.6z" stroke="' + c + '" stroke-width="1.2" stroke-linejoin="round"/>') +
                                     '</svg>'
                                 )
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_play() }
-                        }
-                        // NEXT (Vektör)
-                        Item {
-                            Layout.preferredWidth: 22
-                            Layout.preferredHeight: 22
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
+                            MouseArea {
                                 anchors.fill: parent
-                                property color c: win.cOnSurface
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.fillStyle = c
-                                    ctx.beginPath()
-                                    ctx.moveTo(4, 4); ctx.lineTo(15, 11); ctx.lineTo(4, 18); ctx.closePath(); ctx.fill()
-                                    ctx.fillRect(16.5, 4, 2.5, 14)
-                                }
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: music.toggle_play()
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.next_track() }
+                        }
+
+                        // NEXT (Vektör - Yuvarlatılmış)
+                        Rectangle {
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            radius: 17
+                            color: nextMa.containsMouse ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.14)
+                                                        : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.06)
+                            border.width: 1
+                            border.color: nextMa.containsMouse ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.24)
+                                                               : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.12)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                            Image {
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                sourceSize: Qt.size(48, 48)
+                                smooth: true
+                                mipmap: true
+                                property color c: win.cOnSurface
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+                                    '<path d="M5.8 6.6L14 11.4a0.7 0.7 0 0 1 0 1.2l-8.2 4.8c-0.5 0.3-1.1-0.1-1.1-0.6V7.2c0-0.5 0.6-0.9 1.1-0.6z" fill="' + c + '" stroke="' + c + '" stroke-width="1" stroke-linejoin="round"/>' +
+                                    '<rect x="16.6" y="5" width="2.4" height="14" rx="1.2" fill="' + c + '"/>' +
+                                    '</svg>'
+                                )
+                            }
+                            MouseArea {
+                                id: nextMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: music.next_track()
+                            }
                         }
                     }
+
 
                     Item { Layout.fillWidth: true }
 

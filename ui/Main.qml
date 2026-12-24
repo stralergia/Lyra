@@ -143,6 +143,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+0"; onActivated: win.setZoom(1.0) }
     property bool showHomeSections: true
     property bool showSettings: false
+    property string progressStyle: "wave" // "wave" (wiggle) | "line" | "bars"
     property bool showPlaylists: false
     property bool showLyrics: false
     Connections {
@@ -1191,6 +1192,81 @@ Image {
                                         onClicked: {
                                             if (music.loggedIn) music.logout()
                                             else music.open_login()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Playback"
+                            font.pixelSize: 15
+                            font.bold: true
+                            color: win.cMuted
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 84
+                            radius: 16
+                            color: win.cSurface
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 20
+                                anchors.rightMargin: 20
+                                spacing: 16
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Text {
+                                        text: "Progress Bar Style"
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: win.cOnSurface
+                                    }
+                                    Text {
+                                        text: "Wiggle (HEAD), Line, or Bars"
+                                        font.pixelSize: 12
+                                        color: win.cMuted
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                    spacing: 8
+                                    Repeater {
+                                        model: [
+                                            { key: "wave", label: "Wiggle" },
+                                            { key: "line", label: "Line" },
+                                            { key: "bars", label: "Bars" }
+                                        ]
+                                        delegate: Rectangle {
+                                            readonly property bool active: win.progressStyle === modelData.key
+                                            Layout.preferredHeight: 34
+                                            Layout.preferredWidth: modeLabel.implicitWidth + 24
+                                            radius: 17
+                                            color: active ? win.cPrimary : (modeMa.containsMouse ? win.cSurfaceHigh : "transparent")
+                                            border.width: 1
+                                            border.color: active ? win.cPrimary : win.cSurfaceHigh
+                                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                                            Text {
+                                                id: modeLabel
+                                                anchors.centerIn: parent
+                                                text: modelData.label
+                                                font.pixelSize: 12
+                                                font.bold: active
+                                                color: active ? win.cOnPrimary : win.cOnSurface
+                                            }
+                                            MouseArea {
+                                                id: modeMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.progressStyle = modelData.key
+                                            }
                                         }
                                     }
                                 }
@@ -2712,11 +2788,12 @@ visible: !win.showLyrics
                             anchors.fill: parent
                             clip: true
 
+                            readonly property string styleMode: (typeof win !== "undefined" && (win.progressStyle === "line" || win.progressStyle === "bars")) ? win.progressStyle : "wave"
                             property real p: waveBar.progress
                             property color colActive: win.cPrimary
                             property color colTrack: win.cSurfaceHigh
                             property real phase: 0
-                            property real amp: music.isPlaying ? 4.2 : 0
+                            property real amp: (music.isPlaying && waveCanvas.styleMode === "wave") ? 4.2 : 0
                             readonly property real mid: height / 2
                             readonly property real splitX: width * p
                             readonly property real gap: 6
@@ -2730,7 +2807,7 @@ visible: !win.showLyrics
                                 to: Math.PI * 2
                                 duration: 2000
                                 loops: Animation.Infinite
-                                running: music.isPlaying && waveCanvas.visible
+                                running: music.isPlaying && waveCanvas.visible && waveCanvas.styleMode === "wave"
                             }
 
                             // Kalan kısım (sağda düz track + bitiş noktası)
@@ -2739,7 +2816,7 @@ visible: !win.showLyrics
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 height: parent.height
-                                visible: waveCanvas.trackStart < waveCanvas.width - 4
+                                visible: waveCanvas.styleMode !== "bars" && waveCanvas.trackStart < waveCanvas.width - 4
 
                                 Rectangle {
                                     x: waveCanvas.trackStart
@@ -2761,7 +2838,7 @@ visible: !win.showLyrics
                                 }
                             }
 
-                            // Çalınan kısım (sade zarf + RoundCap, kulaksız/boğumsuz)
+                            // Çalınan kısım: "wave" -> HEAD Shape wiggle, "line"/"eq" -> düz çizgi
                             Shape {
                                 id: waveShape
                                 x: 0
@@ -2769,7 +2846,7 @@ visible: !win.showLyrics
                                 width: Math.max(0, waveCanvas.waveEnd)
                                 height: waveCanvas.height
                                 preferredRendererType: Shape.CurveRenderer
-                                visible: waveCanvas.waveEnd > 14
+                                visible: (waveCanvas.styleMode === "wave" || waveCanvas.styleMode === "line") && waveCanvas.waveEnd > 14
 
                                 ShapePath {
                                     fillColor: "transparent"
@@ -2788,10 +2865,14 @@ visible: !win.showLyrics
                                             if (span <= 12)
                                                 return "";
 
+                                            const midY = waveCanvas.mid;
+                                            if (waveCanvas.styleMode !== "wave") {
+                                                return `M ${xStart.toFixed(2)},${midY.toFixed(2)} L ${xEnd.toFixed(2)},${midY.toFixed(2)}`;
+                                            }
+
                                             const wl = 36.0;
                                             const k = (Math.PI * 2) / wl;
                                             const baseAmp = Math.min(waveCanvas.amp, (waveCanvas.height - lw) * 0.42);
-                                            const midY = waveCanvas.mid;
                                             const taperLen = Math.min(18.0, span * 0.16);
 
                                             let d = `M ${xStart.toFixed(2)},${midY.toFixed(2)} `;
@@ -2813,8 +2894,86 @@ visible: !win.showLyrics
                                 }
                             }
 
+                            // "bars" modu: Sık, tok ve doğal dalgalı waveform çubuğu (824a14604950.png kıvamı)
+                            Canvas {
+                                id: barsCanvas
+                                anchors.fill: parent
+                                visible: waveCanvas.styleMode === "bars"
+                                property real barPhase: 0
+
+                                Timer {
+                                    interval: 48
+                                    running: barsCanvas.visible && music.isPlaying
+                                    repeat: true
+                                    onTriggered: {
+                                        barsCanvas.barPhase += 0.12
+                                        barsCanvas.requestPaint()
+                                    }
+                                }
+
+                                Connections {
+                                    target: waveCanvas
+                                    function onPChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
+                                    function onStyleModeChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
+                                    function onColActiveChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
+                                    function onColTrackChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
+                                }
+
+                                function drawPill(ctx, x, y, w, h) {
+                                    var r = Math.min(w * 0.5, h * 0.5)
+                                    ctx.beginPath()
+                                    ctx.moveTo(x + r, y)
+                                    ctx.lineTo(x + w - r, y)
+                                    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+                                    ctx.lineTo(x + w, y + h - r)
+                                    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+                                    ctx.lineTo(x + r, y + h)
+                                    ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+                                    ctx.lineTo(x, y + r)
+                                    ctx.quadraticCurveTo(x, y, x + r, y)
+                                    ctx.closePath()
+                                    ctx.fill()
+                                }
+
+                                function hash01(n) {
+                                    var x = Math.sin(n * 12.9898 + 78.233) * 43758.5453
+                                    return x - Math.floor(x)
+                                }
+
+                                onPaint: {
+                                    var ctx = getContext("2d")
+                                    ctx.clearRect(0, 0, width, height)
+
+                                    var barW = 3.2
+                                    var gap = 2.4
+                                    var stepX = barW + gap
+                                    var count = Math.max(16, Math.floor((width + gap) / stepX))
+                                    var totalW = count * barW + (count - 1) * gap
+                                    var offsetX = (width - totalW) * 0.5
+                                    var prog = Math.max(0, Math.min(1, waveCanvas.p))
+                                    var activeX = width * prog
+                                    var maxH = Math.max(10, height - 6)
+                                    var playing = music.isPlaying ? 1.0 : 0.45
+
+                                    for (var i = 0; i < count; i++) {
+                                        // Noktaya düşmeyen, minimum 5.5px tok alt sınır
+                                        var baseVal = 0.45 + 0.55 * hash01(i * 3.17 + 1.3)
+                                        var waveOsc = 0.85 + 0.15 * Math.sin(barsCanvas.barPhase + i * 0.38)
+                                        var bh = Math.max(5.5, Math.min(maxH, maxH * baseVal * waveOsc * playing))
+                                        var bx = offsetX + i * stepX
+                                        var by = (height - bh) * 0.5
+
+                                        var passed = (bx + barW * 0.5) <= activeX
+                                        var c = passed ? waveCanvas.colActive : waveCanvas.colTrack
+                                        ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, passed ? 0.94 : 0.32)
+                                        drawPill(ctx, bx, by, barW, bh)
+                                    }
+                                }
+                            }
+
                             // Dikey yer göstergesi (handle)
                             Rectangle {
+                                visible: waveCanvas.styleMode !== "bars"
                                 x: waveCanvas.handleX - width / 2
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 3.5
@@ -3466,12 +3625,12 @@ visible: !win.showLyrics
                                     sourceSize: Qt.size(54, 54)
                                     smooth: true
                                     mipmap: true
-                                    property color c: music.repeat ? win.cPrimary : win.cMuted
+                                    property color c: music.repeatMode > 0 ? win.cPrimary : win.cMuted
                                     source: "data:image/svg+xml;utf8," + encodeURIComponent(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
-                                        '<path d="M4 9V6.5h11M13 4l3 2.5-3 2.5M16 11v2.5H5M7 11l-3 2.5 3 2.5"/>' +
-                                        '</svg>'
-                                    )
+                                    music.repeatMode === 2
+                                    ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>'
+                                    : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>'
+                                )
                                 }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_repeat() }

@@ -1609,6 +1609,7 @@ class MusicBackend(QObject):
         self._duration = 0.0
         self._shuffle = False
         self._repeat = False
+        self._repeat_mode = 0  # 0: off, 1: all (playlist), 2: one
 
         self._qt_player.set_volume(self._volume)
         self._load_cache()
@@ -1857,6 +1858,10 @@ class MusicBackend(QObject):
     @Property(bool, notify=nowPlayingChanged)
     def repeat(self):
         return self._repeat
+
+    @Property(int, notify=nowPlayingChanged)
+    def repeatMode(self):
+        return self._repeat_mode
 
     def _fmt_item(self, item):
         vid = item.get("videoId")
@@ -2543,7 +2548,7 @@ class MusicBackend(QObject):
 
         QTimer.singleShot(400 * attempt, _run_retry)
     def _on_track_end(self):
-        if self._repeat and self._current.get("videoId"):
+        if self._repeat_mode == 2 and self._current.get("videoId"):
             self._play_track(self._current)
         elif self._shuffle and len(self._queue) > 1:
             self._queue_index = random.randint(0, len(self._queue) - 1)
@@ -3037,7 +3042,8 @@ class MusicBackend(QObject):
 
     @Slot()
     def toggle_repeat(self):
-        self._repeat = not self._repeat
+        self._repeat_mode = (self._repeat_mode + 1) % 3
+        self._repeat = (self._repeat_mode == 2)
         self._qt_player.set_repeat(self._repeat)
         self.nowPlayingChanged.emit()
 
@@ -3075,8 +3081,11 @@ class MusicBackend(QObject):
     def next_track(self):
         if not self._queue:
             return
-        if self._repeat and self._current.get("videoId"):
-            self.seek_ratio(0.0)
+        if self._repeat_mode == 2 and self._current.get("videoId"):
+            if self._qt_player._player.playbackState() == self._qt_player._player.PlaybackState.StoppedState:
+                self._play_track(self._current)
+            else:
+                self.seek_ratio(0.0)
             return
         if self._shuffle and len(self._queue) > 1:
             choices = [i for i in range(len(self._queue)) if i != self._queue_index]
@@ -3088,6 +3097,10 @@ class MusicBackend(QObject):
             self._queue_index += 1
             self.queueChanged.emit()
             self._play_track(self._queue[self._queue_index])
+        elif self._repeat_mode == 1 and len(self._queue) > 0:
+            self._queue_index = 0
+            self.queueChanged.emit()
+            self._play_track(self._queue[0])
 
     @Slot()
     def prev_track(self):

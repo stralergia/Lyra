@@ -930,6 +930,7 @@ class DiscordIPC:
 
         act = {
             "type": 2,
+            "status_display_type": 2,
             "name": "Lyra",
             "details": title_fit,
             "state": artist_fit,

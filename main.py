@@ -1772,6 +1772,15 @@ class MusicBackend(QObject):
         self._queue_index = -1
         self._now_playing = {}
         self._current = {"title": "No track selected", "artist": "", "thumb": "", "videoId": ""}
+        try:
+            self._qt_player.stop()
+        except Exception:
+            pass
+        try:
+            if hasattr(self, "_rpc") and self._rpc:
+                self._rpc.clear()
+        except Exception:
+            pass
         self._position = 0.0
         self._duration = 0.0
         self._is_playing = False

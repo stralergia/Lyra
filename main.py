@@ -1439,7 +1439,7 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                     return
                 except Exception as e:
                     print(f"[LYRA-PROXY] retry {attempt} for {vid} (pos={pos}): {e}", flush=True)
-                    if attempt < 5:
+                    if attempt < 15:
                         # yt-dlp'ye dusmeden once pytubefix ile taze URL al (0.4s)
                         fresh = _resolve_yt_audio_url(vid)
                         if fresh:
@@ -2459,7 +2459,7 @@ class MusicBackend(QObject):
             target = self._pending_seek
             self._pending_seek = 0.0
             try:
-                self.seek(target)
+                self._qt_player.seek_absolute(target)
                 print(f"[LYRA] Kopan akistan sonra {target:.1f}s konumuna sarildi ({vid})", flush=True)
             except Exception as _se:
                 print(f"[LYRA] Pending seek hatasi: {_se}", flush=True)
@@ -2557,6 +2557,21 @@ class MusicBackend(QObject):
 
         QTimer.singleShot(400 * attempt, _run_retry)
     def _on_track_end(self):
+        vid = (self._current or {}).get("videoId", "")
+        pos = float(getattr(self._qt_player, "position_sec", 0.0) or getattr(self, "_position", 0.0) or 0.0)
+        dur = float(getattr(self._qt_player, "duration_sec", 0.0) or getattr(self, "_duration", 0.0) or 0.0)
+        # Erken kopma / sahte EndOfMedia: sarki bitmeden >= 8sn once kesildiyse kaldigi yerden devam et
+        if vid and dur > 20.0 and (dur - pos) > 8.0 and getattr(self, "_early_eof_vid", "") != vid:
+            self._early_eof_vid = vid
+            self._early_eof_count = 0
+        if vid and dur > 20.0 and (dur - pos) > 8.0 and getattr(self, "_early_eof_count", 0) < 3:
+            self._early_eof_count = getattr(self, "_early_eof_count", 0) + 1
+            self._pending_seek = max(0.0, pos - 1.0)
+            print(f"[LYRA] Erken EOF ({pos:.1f}/{dur:.1f}s), resume denemesi {self._early_eof_count}/3: {vid}", flush=True)
+            self._play_track(dict(self._current))
+            return
+        self._early_eof_count = 0
+        self._early_eof_vid = ""
         if self._repeat_mode == 2 and self._current.get("videoId"):
             self._play_track(self._current)
         elif self._shuffle and len(self._queue) > 1:

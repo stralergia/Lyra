@@ -71,7 +71,6 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 AUTH_PATH = DATA_DIR / "browser.json"
 CACHE_PATH = CACHE_DIR / "cache.json"
 MPV_SOCK = r"\\.\pipe\lyra-mpv" if sys.platform == "win32" else os.path.join(tempfile.gettempdir(), "lyra-mpv.sock")
-CACHE_DIR = Path(tempfile.gettempdir()) / "lyra_cache"
 
 # --- Lyra mpv dbus isolation start ---
 import shutil as _shutil
@@ -216,7 +215,6 @@ class ThemeBridge(QObject):
     def mode(self):
         return self._data.get("mode", "dark")
 
-    @Slot(str, str, result=str)
     def _theme_settings_path(self):
         p = Path.home() / ".config/lyra/settings.json"
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -397,70 +395,6 @@ class ThemeBridge(QObject):
             "onSurfaceVariant": _hex(34.0, 0.10) if is_light else _hex(68.0, 0.10),
             "outline": _hex(t - 14.0 if is_light else t + 16.0, 0.12),
             "outlineVariant": _hex(t - 9.0 if is_light else t + 11.0, 0.10),
-        }
-        self._custom_colors = pal
-        try:
-            sp = self._theme_settings_path()
-            d = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
-            d["custom_bg_hue"] = self._custom_bg_hue
-            d["custom_bg_tone"] = self._custom_bg_tone
-            d["custom_colors"] = pal
-            sp.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
-        except Exception:
-            pass
-        self.themeChanged.emit()
-
-    def _load_custom_bg_params(self):
-        try:
-            import json
-            sp = self._theme_settings_path()
-            if sp.exists():
-                d = json.loads(sp.read_text(encoding="utf-8"))
-                return float(d.get("custom_bg_hue", 220.0)), float(d.get("custom_bg_tone", 12.0))
-        except Exception:
-            pass
-        return 220.0, 12.0
-
-    @Slot(result=float)
-    def custom_bg_hue(self):
-        if not hasattr(self, "_custom_bg_hue"):
-            self._custom_bg_hue, self._custom_bg_tone = self._load_custom_bg_params()
-        return self._custom_bg_hue
-
-    @Slot(result=float)
-    def custom_bg_tone(self):
-        if not hasattr(self, "_custom_bg_tone"):
-            self._custom_bg_hue, self._custom_bg_tone = self._load_custom_bg_params()
-        return self._custom_bg_tone
-
-    @Slot(float, float)
-    def set_custom_bg(self, hue, tone):
-        import colorsys, json
-        h = (float(hue) % 360.0) / 360.0
-        t = max(4.0, min(96.0, float(tone)))  # 0..100
-        self._custom_bg_hue = float(hue) % 360.0
-        self._custom_bg_tone = t
-
-        def _hex(lightness, sat):
-            l = max(0.0, min(1.0, lightness / 100.0))
-            s = max(0.0, min(1.0, sat))
-            r, g, b = colorsys.hls_to_rgb(h, l, s)
-            return f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
-
-        is_light = t >= 55.0
-        sat_bg = 0.22 if is_light else 0.28
-        sat_surf = 0.20 if is_light else 0.24
-        step = -4.0 if is_light else 4.5
-
-        pal = {
-            "background": _hex(t, sat_bg),
-            "surface": _hex(t + step, sat_surf),
-            "surfaceContainer": _hex(t + step * 1.8, sat_surf),
-            "surfaceContainerHigh": _hex(t + step * 2.8, sat_surf),
-            "surfaceContainerHighest": _hex(t + step * 3.8, sat_surf),
-            "onSurface": "#16161a" if is_light else "#f0f0f5",
-            "onSurfaceVariant": "#4b4b57" if is_light else "#a0a0b0",
-            "outline": _hex(t - 18.0 if is_light else t + 20.0, 0.14),
         }
         self._custom_colors = pal
         try:
@@ -1473,12 +1407,18 @@ CURRENT_VERSION = "1.1.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
+    import re
     cleaned = v.strip().lstrip("vV")
+    core, _, pre = cleaned.partition("-")
     parts = []
-    for p in cleaned.split("."):
-        digits = "".join(ch for ch in p if ch.isdigit())
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts)
+    for p in core.split("."):
+        m = re.match(r"(\d+)", p.strip())
+        parts.append(int(m.group(1)) if m else 0)
+    # Final releases sort higher than pre-releases with the same core version
+    if pre:
+        pre_nums = tuple(int(x) for x in re.findall(r"\d+", pre))
+        return (tuple(parts), 0, pre_nums)
+    return (tuple(parts), 1, ())
 
 class MusicBackend(QObject):
     sectionsChanged = Signal()
@@ -1790,15 +1730,6 @@ class MusicBackend(QObject):
         self.queueChanged.emit()
         self.nowPlayingChanged.emit()
         self._save_cache()
-        try:
-            cur = self._current or {}
-            t = (cur.get("title") or "").strip()
-            a = (cur.get("artist") or "").strip()
-            if t and t.lower() != "no track selected":
-                self._mpv_cmd(["set_property", "force-media-title", f"{a} - {t}" if a else t])
-
-        except Exception:
-            pass
         self.positionChanged.emit()
         self.currentPlaylistChanged.emit()
         self.authChanged.emit()
@@ -2586,10 +2517,10 @@ class MusicBackend(QObject):
         if vid in self._url_cache:
             return self._url_cache[vid]
         t0 = time.time()
-        info = self._ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
-        url = info["url"]
-        hdrs = info.get("http_headers", {})
-        val = (url, hdrs)
+        url = _resolve_yt_audio_url(vid) or _resolve_ytdlp_url(vid)
+        if not url:
+            raise RuntimeError(f"Failed to resolve audio URL for {vid}")
+        val = (url, {})
         self._url_cache[vid] = val
         print(f"[LYRA] URL ready ({time.time()-t0:.2f}s): {vid}", flush=True)
         return val
@@ -2939,15 +2870,15 @@ class MusicBackend(QObject):
             self._position = target
             self._is_playing = True
             self.nowPlayingChanged.emit()
-        else:
-            self._pending_seek_ratio = r
-            self.positionChanged.emit()
             mpris = getattr(self, "_mpris", None)
             if mpris and hasattr(mpris, "Seeked"):
                 try:
                     mpris.Seeked(int(target * 1_000_000))
                 except Exception:
                     pass
+        else:
+            self._pending_seek_ratio = r
+            self.positionChanged.emit()
 
     @Property(float, notify=positionChanged)
     def zoom(self):

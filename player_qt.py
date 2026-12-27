@@ -148,4 +148,4 @@ class QtAudioPlayer(QObject):
                     break
         if self._audio.device() != target:
             self._audio.setDevice(target)
-        self.audioOutputsChanged.emit()
+            self.audioOutputsChanged.emit()

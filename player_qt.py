@@ -3,10 +3,10 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaDevices
 
 
 class QtAudioPlayer(QObject):
-    """mpv yerine yerleşik QtMultimedia (QMediaPlayer) oynatıcısı."""
+    """Built-in QtMultimedia (QMediaPlayer) wrapper replacing mpv."""
 
-    positionChanged = Signal(float)   # saniye
-    durationChanged = Signal(float)   # saniye
+    positionChanged = Signal(float)   # seconds
+    durationChanged = Signal(float)   # seconds
     playbackEnded = Signal()
     playbackError = Signal(str)
     playbackReady = Signal()

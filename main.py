@@ -381,7 +381,7 @@ class ThemeBridge(QObject):
             return f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
 
         is_light = t >= 58.0
-        # Caelestia tarzı düşük/dengeli doygunluk ve yumuşak katman farkları
+        # Caelestia-style muted/balanced saturation and subtle layer contrast
         sat_bg = 0.16 if is_light else 0.20
         sat_surf = 0.14 if is_light else 0.18
         step = -3.8 if is_light else 4.2
@@ -543,8 +543,8 @@ class ThemeBridge(QObject):
         if pal:
             if name in pal:
                 return pal[name]
-            # Stock temada eksik kalan tum Material anahtarlarini paletin kendi renklerine map et
-            # (asla sistemin acik/koyu caelestia rengine dusmesin)
+            # Map all Material keys missing from the stock theme to the palette's own colors
+            # (never fall back to the system's light/dark Caelestia color)
             aliases = {
                 "onBackground": "onSurface",
                 "surfaceDim": "background",
@@ -589,7 +589,7 @@ LYRA_JSON_DIR = LYRA_CACHE_DIR / "json"
 LYRA_THUMB_DIR = LYRA_CACHE_DIR / "thumbs"
 LYRA_CACHE_MAX_BYTES = 200 * 1024 * 1024  # 200 MB
 LYRA_JSON_MAX_FILES = 250
-LYRA_JSON_TTL_SEC = 900  # 15 dk
+LYRA_JSON_TTL_SEC = 900  # 15 min
 
 class BoundedCache:
     def __init__(self):
@@ -808,7 +808,7 @@ class DiscordIPC:
             return True
         if not self.client_id or not self.client_id.isdigit():
             if not self._warned:
-                print("[LYRA RPC] Gecerli Discord App ID yok.", flush=True)
+                print("[LYRA RPC] No valid Discord App ID.", flush=True)
                 self._warned = True
             return False
 
@@ -829,7 +829,7 @@ class DiscordIPC:
                     s.settimeout(0.5)
                     self.sock = s
                     self._connected = True
-                    print(f"[LYRA RPC] Baglandi: {p}", flush=True)
+                    print(f"[LYRA RPC] Connected: {p}", flush=True)
                     return True
                 s.close()
             except Exception as e:
@@ -838,7 +838,7 @@ class DiscordIPC:
                         s.close()
                     except Exception:
                         pass
-                print(f"[LYRA RPC] {p} hata: {e}", flush=True)
+                print(f"[LYRA RPC] {p} error: {e}", flush=True)
         return False
 
     def _send_once(self, op: int, data: dict):
@@ -862,7 +862,7 @@ class DiscordIPC:
                     self._last_refused = None
                     return
                 if payload_key != self._last_payload_key or err != self._last_refused:
-                    print(f"[LYRA RPC] Discord reddetti: {err}", flush=True)
+                    print(f"[LYRA RPC] Discord rejected: {err}", flush=True)
                     self._last_refused = err
                     self._last_payload_key = payload_key
                 return
@@ -872,7 +872,7 @@ class DiscordIPC:
                     if not self._connect():
                         return
                 else:
-                    print(f"[LYRA RPC] Gonderim hatasi: {e}", flush=True)
+                    print(f"[LYRA RPC] Send error: {e}", flush=True)
 
     def _fit_text(self, value: str):
         s = " ".join((value or "").split()).strip()
@@ -1183,7 +1183,7 @@ def try_start_mpris(backend):
                     from PySide6.QtCore import QTimer
                     QTimer.singleShot(1500, lambda: _sync_rpc())
             except Exception as e:
-                print(f"[LYRA RPC] hook hata: {e}", flush=True)
+                print(f"[LYRA RPC] hook error: {e}", flush=True)
         backend.nowPlayingChanged.connect(_sync_rpc)
         _rpc_seek_state = {"ts": 0.0, "pos": 0.0, "last_push": 0.0}
         def _on_position_changed(*_args):
@@ -1380,7 +1380,7 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
 
-        # 1) Daha once /tmp'ye indirildiyse 0ms'de direkt buradan ver (seek dahil)
+        # 1) If already downloaded to /tmp, serve directly in 0ms (including seek)
         cache_path = f"/tmp/lyra_fallback_{vid}.m4a"
         if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
             _serve_local_file(self, cache_path)
@@ -1440,7 +1440,7 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                 except Exception as e:
                     print(f"[LYRA-PROXY] retry {attempt} for {vid} (pos={pos}): {e}", flush=True)
                     if attempt < 15:
-                        # yt-dlp'ye dusmeden once pytubefix ile taze URL al (0.4s)
+                        # Fetch a fresh URL with pytubefix before falling back to yt-dlp (0.4s)
                         fresh = _resolve_yt_audio_url(vid)
                         if fresh:
                             target_url = fresh
@@ -1645,7 +1645,7 @@ class MusicBackend(QObject):
                         props["Metadata"]["mpris:length"] = _dbus.Int64(dur_us)
                     mpris.PropertiesChanged("org.mpris.MediaPlayer2.Player", props, [])
                 except Exception as _e:
-                    print(f"[LYRA MPRIS] sync hata: {_e}", flush=True)
+                    print(f"[LYRA MPRIS] sync error: {_e}", flush=True)
         self._mpris_sync_timer.timeout.connect(_sync_mpris_duration)
         self._mpris_sync_timer.start()
         self._poll_timer.start()
@@ -1902,7 +1902,7 @@ class MusicBackend(QObject):
             self._set_status("Refreshing...")
             try:
                 parsed = []
-                # En üste gerçek "Quick picks" (dinlenen son single şarkılar) ekle
+                # Prepend actual "Quick picks" (recently played single tracks)
                 try:
                     hist = self._yt.get_history()
                     seen = set()
@@ -1953,7 +1953,7 @@ class MusicBackend(QObject):
                 ids = {t.get("videoId") for t in data.get("tracks", []) if t.get("videoId")}
                 if ids:
                     self._liked_ids = ids
-                    # Şu an çalan şarkı beğeniliyse kalbi hemen güncelle
+                    # Immediately update the heart icon if the current track is liked
                     cur_vid = self._current.get("videoId")
                     if cur_vid and cur_vid in self._liked_ids and not self._current.get("liked"):
                         self._current["liked"] = True
@@ -2460,16 +2460,16 @@ class MusicBackend(QObject):
             self._pending_seek = 0.0
             try:
                 self._qt_player.seek_absolute(target)
-                print(f"[LYRA] Kopan akistan sonra {target:.1f}s konumuna sarildi ({vid})", flush=True)
+                print(f"[LYRA] Seeked to {target:.1f}s after dropped stream ({vid})", flush=True)
             except Exception as _se:
-                print(f"[LYRA] Pending seek hatasi: {_se}", flush=True)
+                print(f"[LYRA] Pending seek error: {_se}", flush=True)
         if vid and self._qt_retry_vid == vid and self._qt_retry_count > 0:
-            # Sadece akış gerçekten tutunduktan sonra sıfırla
+            # Only reset once playback has actually stabilized
             pos = getattr(self._qt_player, "position_sec", 0.0) or 0.0
             if pos >= 15.0:
                 self._qt_retry_count = 0
                 self._qt_retry_inflight = False
-                print(f"[LYRA] Oynatma stabilize oldu, retry sayaci sifirlandi ({vid})", flush=True)
+                print(f"[LYRA] Playback stabilized, retry counter reset ({vid})", flush=True)
 
     @Property(list, notify=audioDevicesChanged)
     def audioDevices(self):
@@ -2486,15 +2486,15 @@ class MusicBackend(QObject):
     def _on_qt_playback_error(self, msg: str):
         import time as _t, subprocess
         vid = self._current.get("videoId", "")
-        print(f"[LYRA] QtAudioPlayer hata ({vid}): {msg}", flush=True)
+        print(f"[LYRA] QtAudioPlayer error ({vid}): {msg}", flush=True)
         if not vid:
             return
 
         pos = float(getattr(self._qt_player, "position_sec", 0.0) or 0.0)
         dur = float(getattr(self._qt_player, "duration_sec", 0.0) or 0.0)
-        # 1) Şarkı sonuna çok yakınsa retry yerine doğal geçiş yap (duraklamayı azaltır)
+        # 1) If very close to track end, transition naturally instead of retrying (reduces stutter)
         if dur > 5.0 and (dur - pos) <= 3.5:
-            print(f"[LYRA] Parca sonunda hata ({pos:.1f}/{dur:.1f}s), sonraki parcaya geciliyor", flush=True)
+            print(f"[LYRA] Error near track end ({pos:.1f}/{dur:.1f}s), skipping to next track", flush=True)
             self._qt_retry_inflight = False
             self._on_track_end()
             return
@@ -2511,7 +2511,7 @@ class MusicBackend(QObject):
         if hasattr(self, "_url_cache") and isinstance(self._url_cache, dict):
             self._url_cache.pop(vid, None)
 
-        # 2) 403 / Demuxing hatasında aynı pytubefix döngüsü yerine tek sefer yt-dlp URL dene
+        # 2) On 403 / demuxing error, try a one-shot yt-dlp URL instead of repeating the pytubefix loop
         if vid not in self._qt_ytdlp_tried_vids and ("403" in msg or "Demuxing" in msg or "InvalidMedia" in msg):
             self._qt_ytdlp_tried_vids.add(vid)
             try:
@@ -2521,14 +2521,14 @@ class MusicBackend(QObject):
                     timeout=8,
                 ).decode("utf-8", errors="ignore").strip().splitlines()
                 if out:
-                    print(f"[LYRA] Tek seferlik yt-dlp URL fallback: {vid}", flush=True)
+                    print(f"[LYRA] One-shot yt-dlp URL fallback: {vid}", flush=True)
                     self._playUrlSig.emit(out[0])
                     return
             except Exception as _e:
-                print(f"[LYRA] yt-dlp fallback basarisiz ({vid}): {_e}", flush=True)
+                print(f"[LYRA] yt-dlp fallback failed ({vid}): {_e}", flush=True)
 
         if self._qt_retry_count >= 2:
-            print(f"[LYRA] Retry limiti doldu, 0'dan sarmak yerine sonraki parcaya geciliyor: {vid}", flush=True)
+            print(f"[LYRA] Retry limit reached, skipping to next track instead of restarting from 0: {vid}", flush=True)
             self._qt_retry_inflight = False
             self._qt_failed_vids[vid] = now + 60.0
             try:
@@ -2560,14 +2560,14 @@ class MusicBackend(QObject):
         vid = (self._current or {}).get("videoId", "")
         pos = float(getattr(self._qt_player, "position_sec", 0.0) or getattr(self, "_position", 0.0) or 0.0)
         dur = float(getattr(self._qt_player, "duration_sec", 0.0) or getattr(self, "_duration", 0.0) or 0.0)
-        # Erken kopma / sahte EndOfMedia: sarki bitmeden >= 8sn once kesildiyse kaldigi yerden devam et
+        # Early drop / premature EndOfMedia: if cut off >= 8s before track end, resume from current position
         if vid and dur > 20.0 and (dur - pos) > 8.0 and getattr(self, "_early_eof_vid", "") != vid:
             self._early_eof_vid = vid
             self._early_eof_count = 0
         if vid and dur > 20.0 and (dur - pos) > 8.0 and getattr(self, "_early_eof_count", 0) < 3:
             self._early_eof_count = getattr(self, "_early_eof_count", 0) + 1
             self._pending_seek = max(0.0, pos - 1.0)
-            print(f"[LYRA] Erken EOF ({pos:.1f}/{dur:.1f}s), resume denemesi {self._early_eof_count}/3: {vid}", flush=True)
+            print(f"[LYRA] Early EOF ({pos:.1f}/{dur:.1f}s), resume attempt {self._early_eof_count}/3: {vid}", flush=True)
             self._play_track(dict(self._current))
             return
         self._early_eof_count = 0
@@ -2591,7 +2591,7 @@ class MusicBackend(QObject):
         hdrs = info.get("http_headers", {})
         val = (url, hdrs)
         self._url_cache[vid] = val
-        print(f"[LYRA] URL hazir ({time.time()-t0:.2f}s): {vid}", flush=True)
+        print(f"[LYRA] URL ready ({time.time()-t0:.2f}s): {vid}", flush=True)
         return val
 
     def _prefetch_next(self):
@@ -2624,7 +2624,7 @@ class MusicBackend(QObject):
         try:
             out_tmpl = str(VAULT_DIR / f"{vid}.%(ext)s")
             t0 = time.time()
-            return  # Vault arka plan indirmesi kapatildi (pytubefix zaten 0.5s)
+            return  # Vault background download disabled (pytubefix already takes ~0.5s)
             res = subprocess.run(
                 [
                     "yt-dlp",
@@ -2644,9 +2644,9 @@ class MusicBackend(QObject):
             )
             dt = time.time() - t0
             if res.returncode != 0:
-                print(f"[LYRA] HATA ({dt:.1f}s): {res.stderr.strip()[-300:]}", flush=True)
+                print(f"[LYRA] ERROR ({dt:.1f}s): {res.stderr.strip()[-300:]}", flush=True)
             else:
-                print(f"[LYRA] Tamamlandi ({dt:.1f}s): {vid}", flush=True)
+                print(f"[LYRA] Done ({dt:.1f}s): {vid}", flush=True)
             return self._get_cached_file(vid)
         except Exception:
             return None
@@ -2724,7 +2724,7 @@ class MusicBackend(QObject):
             return cmd
 
         def _start_pipe_and_vault():
-            print(f"[LYRA] Stream URL aliniyor: {vid}", flush=True)
+            print(f"[LYRA] Resolving stream URL: {vid}", flush=True)
             t_fast = time.time()
             stream_url = ""
             try:
@@ -2740,20 +2740,20 @@ class MusicBackend(QObject):
                         )
                         stream_url = a.url if a else ""
                         if not stream_url:
-                            print(f"[LYRA] pytubefix bos URL (deneme {attempt}), tekrar deneniyor...", flush=True)
+                            print(f"[LYRA] pytubefix empty URL (attempt {attempt}), retrying...", flush=True)
                             time.sleep(0.3)
                             continue
-                        print(f"[LYRA] pytubefix ({time.time()-t_fast:.2f}s, deneme {attempt}): {vid}", flush=True)
+                        print(f"[LYRA] pytubefix ({time.time()-t_fast:.2f}s, attempt {attempt}): {vid}", flush=True)
                         _PROXY_CACHE[vid] = (stream_url, time.time())
                         _port = _ensure_local_proxy()
                         self._playUrlSig.emit(f"http://127.0.0.1:{_port}/stream?vid={vid}")
                         return
                     except Exception as _e:
-                        print(f"[LYRA] pytubefix hata (deneme {attempt}): {_e}", flush=True)
+                        print(f"[LYRA] pytubefix error (attempt {attempt}): {_e}", flush=True)
                         time.sleep(0.3)
                 return
             except Exception as e:
-                print(f"[LYRA] pytubefix hata: {e}", flush=True)
+                print(f"[LYRA] pytubefix error: {e}", flush=True)
             print(f"[LYRA] Pipe+Vault fallback: {vid}", flush=True)
             log_path = Path(tempfile.gettempdir()) / "lyra_pipe.log"
             log_f = open(log_path, "ab")
@@ -2847,7 +2847,7 @@ class MusicBackend(QObject):
             None,
         )
         self._prefetch_next_cache()
-        if False and _vault_hit is not None:  # Vault hit kapatildi
+        if False and _vault_hit is not None:  # Vault hit disabled
             vault_file = _vault_hit
             print(f"[LYRA] Vault hit (0.0s): {vid}", flush=True)
             _stop_all_mpv(getattr(self, "_mpv_proc", None))
@@ -2888,11 +2888,11 @@ class MusicBackend(QObject):
                 if seq != self._play_seq or self._current.get("videoId") != vid:
                     return
                 if rc != 0 and ("403" in err or "Forbidden" in err or not err.strip()):
-                    print(f"[LYRA] 403/hata, pipe+vault fallback: {vid}", flush=True)
+                    print(f"[LYRA] 403/error, pipe+vault fallback: {vid}", flush=True)
                     _start_pipe_and_vault()
             except Exception as exc:
                 if seq == self._play_seq:
-                    print(f"[LYRA] Resolver hata ({exc}), pipe+vault fallback", flush=True)
+                    print(f"[LYRA] Resolver error ({exc}), pipe+vault fallback", flush=True)
                     _start_pipe_and_vault()
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -3238,7 +3238,7 @@ def main():
 
     if not engine.rootObjects():
         sys.exit(-1)
-    # System Tray kurulumu
+    # System Tray setup
     tray = QSystemTrayIcon(_tray_icon, app)
     tray.setToolTip("Lyra")
     tray_menu = QMenu()

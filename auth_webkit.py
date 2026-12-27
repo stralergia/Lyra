@@ -38,7 +38,7 @@ class WebKitAuthDialog:
         self.result_cookies: dict[str, str] = {}
         self._saved = False
 
-        self.window = Gtk.Window(title="Lyra — Oturum Aç")
+        self.window = Gtk.Window(title="Lyra — Sign In")
         self.window.set_default_size(460, 680)
         self.window.set_position(Gtk.WindowPosition.CENTER)
 
@@ -87,7 +87,7 @@ class WebKitAuthDialog:
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        print("Kullanım: python auth_webkit.py <login_url> <target_domain> [cookie1,cookie2] [out_json_path]", file=sys.stderr)
+        print("Usage: python auth_webkit.py <login_url> <target_domain> [cookie1,cookie2] [out_json_path]", file=sys.stderr)
         sys.exit(1)
 
     url = sys.argv[1]

@@ -8,7 +8,7 @@ from typing import Callable, Dict, Optional
 
 
 class _StreamBuffer:
-    """Tek bir parçanın Range destekli, 403'te otomatik URL yenileyen arka plan tamponu."""
+    """Range-capable background buffer for a single track with automatic URL refresh on 403."""
 
     def __init__(
         self,
@@ -111,8 +111,8 @@ class _StreamBuffer:
                 if e.code == 403 and self.url_refresher and refreshes < max_refreshes:
                     refreshes += 1
                     print(
-                        f"[LYRA PROXY] 403 alindi (offset={offset}), "
-                        f"URL yenileniyor ({refreshes}/{max_refreshes}): {self.vid}",
+                        f"[LYRA PROXY] Got 403 (offset={offset}), "
+                        f"refreshing URL ({refreshes}/{max_refreshes}): {self.vid}",
                         flush=True,
                     )
                     new_url = self.url_refresher(self.vid)
@@ -132,7 +132,7 @@ class _StreamBuffer:
             except Exception as e:
                 retries += 1
                 if retries > max_retries:
-                    print(f"[LYRA PROXY] Baglanti koptu, max retry ({self.vid}): {e}", flush=True)
+                    print(f"[LYRA PROXY] Connection lost, max retry ({self.vid}): {e}", flush=True)
                     with self.cond:
                         self.failed = True
                         self.cond.notify_all()
@@ -141,7 +141,7 @@ class _StreamBuffer:
 
 
 class LocalStreamProxy:
-    """QMediaPlayer için localhost HTTP Range proxy sunucusu."""
+    """Localhost HTTP Range proxy server for QMediaPlayer."""
 
     def __init__(self, url_refresher: Optional[Callable[[str], Optional[str]]] = None):
         self._url_refresher = url_refresher

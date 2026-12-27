@@ -207,7 +207,7 @@ ApplicationWindow {
     readonly property color cMuted: (win._themeRev, theme.preset === "dark" ? "#a8a8b3" : (theme.preset === "light" ? "#68686e" : theme.col("onSurfaceVariant", "#aaaaaa")))
     readonly property color cPrimary: (win._themeRev, (theme.preset === "dark" || theme.preset === "light") ? win._liveAccent : theme.col("primary", "#6aa84f"))
     readonly property color cOnPrimary: (win._themeRev, theme.col("onPrimary", "#ffffff"))
-    // theme.preset / theme.transparency degisince QML renk bindinglerini tetikle
+    // Trigger QML color bindings when theme.preset / theme.transparency changes
     
     Connections {
         target: theme
@@ -217,7 +217,7 @@ ApplicationWindow {
         }
     }
     
-    // theme.preset / theme.transparency degisince QML renk bindinglerini tetikle
+    // Trigger QML color bindings when theme.preset / theme.transparency changes
     readonly property color cPrimaryCont: (win._themeRev, theme.col("primaryContainer", "#335522"))
     readonly property color cOnPrimaryCont: (win._themeRev, theme.col("onPrimaryContainer", "#eeffd7"))
 
@@ -257,7 +257,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 12
 
-            // SOL SIDEBAR
+            // LEFT SIDEBAR
             Rectangle {
                 Layout.preferredWidth: 220
                 Layout.fillHeight: true
@@ -507,7 +507,7 @@ Image {
                 }
             }
 
-            // ORTA ALAN
+            // CENTER AREA
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -816,7 +816,7 @@ Image {
                         Item { Layout.fillWidth: true }
                     }
 
-                    // HOME EMPTY STATE: Giriş yapılmamışsa karşılama kartı
+                    // HOME EMPTY STATE: Welcome card when signed out
                     Item {
                         visible: win.showHomeSections && !win.showSettings && !music.loggedIn
                         Layout.fillWidth: true
@@ -879,7 +879,7 @@ Image {
                         }
                     }
 
-                    // HOME: YouTube Music Bölümleri (Hızlı seçimler, Kütüphanem, Unutulan favoriler...)
+                    // HOME: YouTube Music sections (Quick picks, Library, Forgotten favorites...)
                     ListView {
                         visible: win.showHomeSections && !win.showSettings && music.loggedIn
                         Layout.fillWidth: true
@@ -1596,7 +1596,7 @@ Image {
                                     }
                                 }
 
-                                // Tek Accent Color bari (Dark veya Light seciliyken gorunur)
+                                // Single Accent Color bar (visible when Dark or Light is selected)
                                 // --- Accent Group (Color + Tone) ---
                                 Rectangle {
                                     visible: theme.preset === "dark" || theme.preset === "light" || theme.preset === "custom"
@@ -1941,7 +1941,7 @@ Image {
                                     }
                                 }
 
-                                // Transparency toggle (Caelestia tarzi)
+                                // Transparency toggle (Caelestia style)
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Layout.topMargin: 2
@@ -1978,7 +1978,7 @@ Image {
                                     }
                                 }
 
-                                // Base & Layers Opacity Sliders (Lyra temasiyla birebir uyumlu)
+                                // Base & Layers Opacity Sliders (matches Lyra theme)
                                 ColumnLayout {
                                     visible: theme.transparency
                                     Layout.fillWidth: true
@@ -2005,13 +2005,13 @@ Image {
                                                 Layout.preferredWidth: 88
                                             }
 
-                                            // Ozel Lyra stili ince slider
+                                            // Custom Lyra-style slim slider
                                             Item {
                                                 id: opTrack
                                                 Layout.fillWidth: true
                                                 height: 22
 
-                                                // Arka plan izi
+                                                // Background track
                                                 Rectangle {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     width: parent.width
@@ -2021,7 +2021,7 @@ Image {
                                                     opacity: 0.18
                                                 }
 
-                                                // Dolu kisim
+                                                // Filled portion
                                                 Rectangle {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     width: parent.width * norm
@@ -2030,7 +2030,7 @@ Image {
                                                     color: win.cPrimary
                                                 }
 
-                                                // Dikey modern tutamac (Zoom slider ile uyumlu)
+                                                // Modern vertical handle (matches Zoom slider)
                                                 Rectangle {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     x: Math.max(0, Math.min(parent.width - width, parent.width * norm - width / 2))
@@ -2123,7 +2123,7 @@ Image {
                                     width: parent.width
                                     spacing: 0
 
-                                    // Satir 1: Version
+                                    // Row 1: Version
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 50
@@ -2145,14 +2145,14 @@ Image {
                                         }
                                     }
 
-                                    // Ince ayirici cizgi
+                                    // Thin divider line
                                     Rectangle {
                                         Layout.fillWidth: true
                                         height: 1
                                         color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.07)
                                     }
 
-                                    // Satir 2: Developer & GitHub (tiklanabilir)
+                                    // Row 2: Developer & GitHub (clickable)
                                     Rectangle {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 56
@@ -2255,7 +2255,7 @@ Image {
                     }
                     }
 
-                    // LİSTE GÖRÜNÜMÜ (Beğenilenler, Playlist, Arama)
+                    // LIST VIEW (Liked Music, Playlist, Search)
                     GridView {
                         id: trackGrid
                         visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists
@@ -2405,7 +2405,7 @@ Image {
 
             }
 
-            // SAĞ PANEL: Now Playing + Up Next
+            // RIGHT PANEL: Now Playing + Up Next
             Rectangle {
                 visible: win.showQueue
                 Layout.preferredWidth: 250
@@ -2735,7 +2735,7 @@ visible: !win.showLyrics
             }
         }
 
-        // ALT OYNATICI BARI (nest stili dalgalı ilerleme çubuğu ile)
+        // BOTTOM PLAYER BAR (with nest-style wavy progress bar)
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 84
@@ -2750,7 +2750,7 @@ visible: !win.showLyrics
                 anchors.bottomMargin: 8
                 spacing: 4
 
-                // Üst: Süre + Dalgalı Bar (nest stili) + Toplam Süre
+                // Top: Elapsed + Wavy Bar (nest style) + Total Duration
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
@@ -2810,7 +2810,7 @@ visible: !win.showLyrics
                                 running: music.isPlaying && waveCanvas.visible && waveCanvas.styleMode === "wave"
                             }
 
-                            // Kalan kısım (sağda düz track + bitiş noktası)
+                            // Remaining portion (flat track + end dot on the right)
                             Item {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
@@ -2838,7 +2838,7 @@ visible: !win.showLyrics
                                 }
                             }
 
-                            // Çalınan kısım: "wave" -> HEAD Shape wiggle, "line"/"eq" -> düz çizgi
+                            // Elapsed portion: "wave" -> HEAD Shape wiggle, "line"/"eq" -> straight line
                             Shape {
                                 id: waveShape
                                 x: 0
@@ -2894,7 +2894,7 @@ visible: !win.showLyrics
                                 }
                             }
 
-                            // "bars" modu: Sık, tok ve doğal dalgalı waveform çubuğu (824a14604950.png kıvamı)
+                            // "bars" mode: Dense, bold, naturally wavy waveform bars (824a14604950.png style)
                             Canvas {
                                 id: barsCanvas
                                 anchors.fill: parent
@@ -2956,7 +2956,7 @@ visible: !win.showLyrics
                                     var playing = music.isPlaying ? 1.0 : 0.45
 
                                     for (var i = 0; i < count; i++) {
-                                        // Noktaya düşmeyen, minimum 5.5px tok alt sınır
+                                        // Bold minimum height of 5.5px so bars never shrink to dots
                                         var baseVal = 0.45 + 0.55 * hash01(i * 3.17 + 1.3)
                                         var waveOsc = 0.85 + 0.15 * Math.sin(barsCanvas.barPhase + i * 0.38)
                                         var bh = Math.max(5.5, Math.min(maxH, maxH * baseVal * waveOsc * playing))
@@ -2971,7 +2971,7 @@ visible: !win.showLyrics
                                 }
                             }
 
-                            // Dikey yer göstergesi (handle)
+                            // Vertical position handle
                             Rectangle {
                                 visible: waveCanvas.styleMode !== "bars"
                                 x: waveCanvas.handleX - width / 2
@@ -3022,7 +3022,7 @@ visible: !win.showLyrics
                     }
                 }
 
-                // Alt: Kapak + Şarkı Bilgisi + Kontroller + Ses
+                // Bottom: Cover Art + Track Info + Controls + Volume
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -3128,7 +3128,7 @@ visible: !win.showLyrics
 
                     RowLayout {
                         spacing: 14
-                        // PREV (Vektör - Yuvarlatılmış)
+                        // PREV (Vector - Rounded)
                         Rectangle {
                             Layout.preferredWidth: 34
                             Layout.preferredHeight: 34
@@ -3165,7 +3165,7 @@ visible: !win.showLyrics
                             }
                         }
 
-                        // PLAY / PAUSE (Vektör - Yuvarlatılmış)
+                        // PLAY / PAUSE (Vector - Rounded)
                         Rectangle {
                             Layout.preferredWidth: 42
                             Layout.preferredHeight: 42
@@ -3196,7 +3196,7 @@ visible: !win.showLyrics
                             }
                         }
 
-                        // NEXT (Vektör - Yuvarlatılmış)
+                        // NEXT (Vector - Rounded)
                         Rectangle {
                             Layout.preferredWidth: 34
                             Layout.preferredHeight: 34
@@ -3239,7 +3239,7 @@ visible: !win.showLyrics
 
                     RowLayout {
                         spacing: 10
-                        // VOLUME (Vektör)
+                        // VOLUME (Vector)
 
                         // Output Device Selector (Material You minimal popup)
                         Item {
@@ -3356,7 +3356,7 @@ visible: !win.showLyrics
                                 Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                                 Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-                                // Kart ici boslukta arkaya tiklanmasini kes ama cocuklarin altinda kal
+                                // Block click-through on empty card space while staying behind child items
                                 MouseArea {
                                     anchors.fill: parent
                                     z: -1
@@ -3612,7 +3612,7 @@ visible: !win.showLyrics
                                 color: win.cPrimary
                             }
                         }
-                                                // REPEAT (Vektör - çift yönlü dönen ok)
+                                                // REPEAT (Vector - loop arrows)
                         Item {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
@@ -3635,7 +3635,7 @@ visible: !win.showLyrics
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_repeat() }
                         }
-                                                // SHUFFLE (Vektör - çapraz oklar)
+                                                // SHUFFLE (Vector - crossed arrows)
                         Item {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
@@ -3658,7 +3658,7 @@ visible: !win.showLyrics
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: music.toggle_shuffle() }
                         }
-                        // --- Spotify Tarzi Lyrics (Mikrofon) Ikona ---
+                        // --- Spotify-style Lyrics (Microphone) Icon ---
                         Rectangle {
                             width: 26; height: 26; radius: 13
                             color: lyricMa.containsMouse ? win.cSurfaceHigh : "transparent"
@@ -3688,7 +3688,7 @@ visible: !win.showLyrics
                                 }
                             }
                         }
-                        // QUEUE / MENU (Vektör - 3 çizgi + nota)
+                        // QUEUE / MENU (Vector - 3 lines + note)
                         Item {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20

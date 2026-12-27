@@ -136,7 +136,7 @@ run_install_cmd "$APP_DIR" rm -rf "${APP_DIR:?}/"*
 run_install_cmd "$APP_DIR" cp -a "${SCRIPT_DIR}/dist/lyra/." "$APP_DIR/"
 run_install_cmd "$BIN_PATH" ln -sfn "${APP_DIR}/lyra" "$BIN_PATH"
 
-# Icon installation (svg veya png hangisi varsa)
+# Icon installation (svg or png, whichever exists)
 ICON_NAME="lyra"
 if [[ -f "${SCRIPT_DIR}/assets/lyra.svg" ]]; then
     run_install_cmd "$ICON_DIR" cp -f "${SCRIPT_DIR}/assets/lyra.svg" "${ICON_DIR}/lyra.svg"

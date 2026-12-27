@@ -122,6 +122,52 @@ if [[ $SKIP_BUILD -eq 0 ]]; then
         --add-data "auth_webkit.py:." \
         --collect-all ytmusicapi \
         --collect-all pytubefix \
+        --exclude-module numpy \
+        --exclude-module scipy \
+        --exclude-module pandas \
+        --exclude-module matplotlib \
+        --exclude-module tkinter \
+        --exclude-module PySide6.Qt3DAnimation \
+        --exclude-module PySide6.Qt3DCore \
+        --exclude-module PySide6.Qt3DExtras \
+        --exclude-module PySide6.Qt3DInput \
+        --exclude-module PySide6.Qt3DLogic \
+        --exclude-module PySide6.Qt3DRender \
+        --exclude-module PySide6.QtBluetooth \
+        --exclude-module PySide6.QtCharts \
+        --exclude-module PySide6.QtDataVisualization \
+        --exclude-module PySide6.QtDesigner \
+        --exclude-module PySide6.QtGraphs \
+        --exclude-module PySide6.QtLocation \
+        --exclude-module PySide6.QtNfc \
+        --exclude-module PySide6.QtPdf \
+        --exclude-module PySide6.QtPdfWidgets \
+        --exclude-module PySide6.QtPositioning \
+        --exclude-module PySide6.QtQuick3D \
+        --exclude-module PySide6.QtQuick3DAssetImport \
+        --exclude-module PySide6.QtQuick3DAssetUtils \
+        --exclude-module PySide6.QtQuick3DEffects \
+        --exclude-module PySide6.QtQuick3DHelpers \
+        --exclude-module PySide6.QtQuick3DParticles \
+        --exclude-module PySide6.QtQuick3DPhysics \
+        --exclude-module PySide6.QtQuick3DRuntimeRender \
+        --exclude-module PySide6.QtQuick3DUtils \
+        --exclude-module PySide6.QtRemoteObjects \
+        --exclude-module PySide6.QtScxml \
+        --exclude-module PySide6.QtSensors \
+        --exclude-module PySide6.QtSerialPort \
+        --exclude-module PySide6.QtSpatialAudio \
+        --exclude-module PySide6.QtSql \
+        --exclude-module PySide6.QtStateMachine \
+        --exclude-module PySide6.QtTest \
+        --exclude-module PySide6.QtTextToSpeech \
+        --exclude-module PySide6.QtVirtualKeyboard \
+        --exclude-module PySide6.QtWebChannel \
+        --exclude-module PySide6.QtWebEngineCore \
+        --exclude-module PySide6.QtWebEngineQuick \
+        --exclude-module PySide6.QtWebEngineWidgets \
+        --exclude-module PySide6.QtWebSockets \
+        --exclude-module PySide6.QtWebView \
         main.py
 fi
 

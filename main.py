@@ -1162,8 +1162,37 @@ import urllib.parse
 import threading as _proxy_threading
 
 _PROXY_LOCK = _proxy_threading.Lock()
+_PROXY_SERVER = None
 _PROXY_PORT = None
 _PROXY_CACHE = {}  # vid -> (url, ts)
+_PROXY_CACHE_TTL = 1800  # 30 min
+_PROXY_CACHE_MAX = 64
+
+def _proxy_cache_get(vid: str) -> str:
+    now = time.time()
+    with _PROXY_LOCK:
+        entry = _PROXY_CACHE.get(vid)
+        if not entry:
+            return ""
+        url, ts = entry
+        if now - ts > _PROXY_CACHE_TTL:
+            _PROXY_CACHE.pop(vid, None)
+            return ""
+        return url
+
+def _proxy_cache_set(vid: str, url: str):
+    if not vid or not url:
+        return
+    now = time.time()
+    with _PROXY_LOCK:
+        _PROXY_CACHE[vid] = (url, now)
+        if len(_PROXY_CACHE) > _PROXY_CACHE_MAX:
+            expired = [k for k, (_, ts) in _PROXY_CACHE.items() if now - ts > _PROXY_CACHE_TTL]
+            for k in expired:
+                _PROXY_CACHE.pop(k, None)
+            while len(_PROXY_CACHE) > _PROXY_CACHE_MAX:
+                oldest = min(_PROXY_CACHE, key=lambda k: _PROXY_CACHE[k][1])
+                _PROXY_CACHE.pop(oldest, None)
 
 _PROXY_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -1249,7 +1278,6 @@ def _stream_via_ytdlp(handler, vid: str):
         return
 
     print(f"[LYRA-PROXY] yt-dlp progressive fallback: {vid}", flush=True)
-    tmp_path = cache_path + ".part"
     proc = subprocess.Popen(
         [
             "/usr/bin/yt-dlp",
@@ -1325,11 +1353,11 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
         total_len = None
         headers_sent = False
 
-        target_url = _PROXY_CACHE.get(vid, ("", 0))[0]
+        target_url = _proxy_cache_get(vid)
         if not target_url:
             target_url = _resolve_yt_audio_url(vid)
             if target_url:
-                _PROXY_CACHE[vid] = (target_url, time.time())
+                _proxy_cache_set(vid, target_url)
 
         if target_url:
             for attempt in range(1, 6):
@@ -1373,12 +1401,12 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                     return
                 except Exception as e:
                     print(f"[LYRA-PROXY] retry {attempt} for {vid} (pos={pos}): {e}", flush=True)
-                    if attempt < 15:
+                    if attempt < 5:
                         # Fetch a fresh URL with pytubefix before falling back to yt-dlp (0.4s)
                         fresh = _resolve_yt_audio_url(vid)
                         if fresh:
                             target_url = fresh
-                            _PROXY_CACHE[vid] = (target_url, time.time())
+                            _proxy_cache_set(vid, target_url)
                             time.sleep(0.15)
                             continue
                     break
@@ -1391,16 +1419,34 @@ class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 def _ensure_local_proxy() -> int:
-    global _PROXY_PORT
+    global _PROXY_PORT, _PROXY_SERVER
     with _PROXY_LOCK:
-        if _PROXY_PORT is not None:
+        if _PROXY_PORT is not None and _PROXY_SERVER is not None:
             return _PROXY_PORT
         srv = _ThreadedHTTPServer(("127.0.0.1", 0), _LyraProxyHandler)
+        _PROXY_SERVER = srv
         _PROXY_PORT = srv.server_address[1]
         t = _proxy_threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         print(f"[LYRA-PROXY] Started on 127.0.0.1:{_PROXY_PORT}", flush=True)
         return _PROXY_PORT
+
+def _shutdown_local_proxy():
+    global _PROXY_PORT, _PROXY_SERVER
+    with _PROXY_LOCK:
+        srv = _PROXY_SERVER
+        _PROXY_SERVER = None
+        _PROXY_PORT = None
+        _PROXY_CACHE.clear()
+    if srv is not None:
+        try:
+            srv.shutdown()
+        except Exception:
+            pass
+        try:
+            srv.server_close()
+        except Exception:
+            pass
 # --- End LocalStreamProxy ---
 
 CURRENT_VERSION = "1.1.0"
@@ -2441,6 +2487,12 @@ class MusicBackend(QObject):
 
         if hasattr(self, "_url_cache") and isinstance(self._url_cache, dict):
             self._url_cache.pop(vid, None)
+        if hasattr(self, "_url_cache_ts") and isinstance(self._url_cache_ts, dict):
+            self._url_cache_ts.pop(vid, None)
+
+        if len(self._qt_ytdlp_tried_vids) > 200:
+            self._qt_ytdlp_tried_vids.clear()
+        self._qt_failed_vids = {k: v for k, v in self._qt_failed_vids.items() if v >= now}
 
         # 2) On 403 / demuxing error, try a one-shot yt-dlp URL instead of repeating the pytubefix loop
         if vid not in self._qt_ytdlp_tried_vids and ("403" in msg or "Demuxing" in msg or "InvalidMedia" in msg):
@@ -2514,14 +2566,32 @@ class MusicBackend(QObject):
 
 
     def _resolve_audio_url(self, vid):
+        now = time.time()
+        ts_map = getattr(self, "_url_cache_ts", None)
+        if ts_map is None:
+            ts_map = {}
+            self._url_cache_ts = ts_map
         if vid in self._url_cache:
-            return self._url_cache[vid]
+            if now - ts_map.get(vid, 0.0) <= _PROXY_CACHE_TTL:
+                return self._url_cache[vid]
+            self._url_cache.pop(vid, None)
+            ts_map.pop(vid, None)
         t0 = time.time()
         url = _resolve_yt_audio_url(vid) or _resolve_ytdlp_url(vid)
         if not url:
             raise RuntimeError(f"Failed to resolve audio URL for {vid}")
         val = (url, {})
         self._url_cache[vid] = val
+        ts_map[vid] = now
+        if len(self._url_cache) > _PROXY_CACHE_MAX:
+            expired = [k for k, ts in ts_map.items() if now - ts > _PROXY_CACHE_TTL]
+            for k in expired:
+                self._url_cache.pop(k, None)
+                ts_map.pop(k, None)
+            while len(self._url_cache) > _PROXY_CACHE_MAX:
+                oldest = min(self._url_cache, key=lambda k: ts_map.get(k, 0.0))
+                self._url_cache.pop(oldest, None)
+                ts_map.pop(oldest, None)
         print(f"[LYRA] URL ready ({time.time()-t0:.2f}s): {vid}", flush=True)
         return val
 
@@ -2605,9 +2675,6 @@ class MusicBackend(QObject):
         self._duration = 0.0
         self._is_playing = True
         self.nowPlayingChanged.emit()
-        self._play_seq += 1
-        seq = self._play_seq
-
         self._play_seq = getattr(self, "_play_seq", 0) + 1
         seq = self._play_seq
 
@@ -2619,49 +2686,13 @@ class MusicBackend(QObject):
                 except Exception:
                     pass
 
-        vault_file = VAULT_DIR / f"{vid}.m4a"
-        vault_part = VAULT_DIR / f"{vid}.part"
-
-        def _mpv_cmd(target, headers=None, is_pipe=False):
-            cmd = [
-                "mpv",
-                "--no-video",
-                "--audio-client-name=Lyra",
-                "--no-ytdl",
-                "--cache=yes",
-                "--cache-secs=0.2",
-                "--cache-pause=no",
-                "--demuxer-readahead-secs=5",
-                "--demuxer-max-bytes=20M",
-                "--demuxer-lavf-probesize=65536",
-                "--demuxer-lavf-analyzeduration=1.5",
-                "--demuxer-lavf-o=fflags=+nobuffer",
-                f"--volume={self._volume}",
-                f"--input-ipc-server={MPV_SOCK}",
-                "--loop-file=" + ("inf" if self._repeat else "no"),
-            ]
-            if isinstance(headers, dict):
-                ua = headers.get("User-Agent", "")
-                if ua:
-                    cmd.append(f"--user-agent={ua}")
-                fields = [
-                    f"{k}: {v}"
-                    for k, v in headers.items()
-                    if k.lower() != "user-agent"
-                ]
-                if fields:
-                    cmd.append(f"--http-header-fields={','.join(fields)}")
-            cmd.append("-" if is_pipe else target)
-            return cmd
-
-        def _start_pipe_and_vault():
+        def _start_stream():
             print(f"[LYRA] Resolving stream URL: {vid}", flush=True)
             t_fast = time.time()
-            stream_url = ""
             try:
                 from pytubefix import YouTube
                 attempt = 0
-                while seq == self._play_seq and self._current.get("videoId") == vid:
+                while seq == self._play_seq and self._current.get("videoId") == vid and attempt < 5:
                     attempt += 1
                     try:
                         yt = YouTube(f"https://www.youtube.com/watch?v={vid}")
@@ -2675,156 +2706,31 @@ class MusicBackend(QObject):
                             time.sleep(0.3)
                             continue
                         print(f"[LYRA] pytubefix ({time.time()-t_fast:.2f}s, attempt {attempt}): {vid}", flush=True)
-                        _PROXY_CACHE[vid] = (stream_url, time.time())
+                        _proxy_cache_set(vid, stream_url)
                         _port = _ensure_local_proxy()
                         self._playUrlSig.emit(f"http://127.0.0.1:{_port}/stream?vid={vid}")
                         return
                     except Exception as _e:
                         print(f"[LYRA] pytubefix error (attempt {attempt}): {_e}", flush=True)
                         time.sleep(0.3)
-                return
             except Exception as e:
                 print(f"[LYRA] pytubefix error: {e}", flush=True)
-            print(f"[LYRA] Pipe+Vault fallback: {vid}", flush=True)
-            log_path = Path(tempfile.gettempdir()) / "lyra_pipe.log"
-            log_f = open(log_path, "ab")
-            _stop_all_mpv(locals().get("mpv"))
-            yt = subprocess.Popen(
-                [
-                    "/usr/bin/yt-dlp",
-                    "--cache-dir", str(Path.home() / ".cache/lyra/yt-dlp"),
-                    
-                    "--extractor-args", "youtube:player_client=default",
-                    "-f", "bestaudio[ext=m4a]/bestaudio/best",
-                    "--http-chunk-size", "10M",
-                    "--no-playlist",
-                    "--force-ipv4",
-                    "--no-warnings",
-                    "-o", "-",
-                    f"https://www.youtube.com/watch?v={vid}",
-                ],
-                stdout=subprocess.PIPE,
-                stderr=log_f,
-            )
-            self._ytdl_proc = yt
-            self._vault_proc = None
+            if seq == self._play_seq and self._current.get("videoId") == vid:
+                # Fall back to the local proxy, which handles yt-dlp progressive streaming safely
+                print(f"[LYRA] Falling back to local proxy yt-dlp stream: {vid}", flush=True)
+                _port = _ensure_local_proxy()
+                self._playUrlSig.emit(f"http://127.0.0.1:{_port}/stream?vid={vid}")
 
-            _stop_all_mpv(locals().get("mpv"))
-            mpv = subprocess.Popen(
-                _wrap_mpv_isolated(_mpv_cmd("-", is_pipe=True)),
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            self._mpv_proc = mpv
-
-            def _tee_pipe():
-                ok_vault = True
-                vf = None
-                try:
-                    vf = open(vault_part, "wb")
-                except Exception:
-                    ok_vault = False
-                try:
-                    while True:
-                        chunk = yt.stdout.read(65536)
-                        if not chunk:
-                            break
-                        if ok_vault and vf is not None:
-                            try:
-                                vf.write(chunk)
-                            except Exception:
-                                ok_vault = False
-                        try:
-                            mpv.stdin.write(chunk)
-                            mpv.stdin.flush()
-                        except BrokenPipeError:
-                            break
-                finally:
-                    try:
-                        if mpv.stdin:
-                            mpv.stdin.close()
-                    except Exception:
-                        pass
-                    if vf is not None:
-                        try:
-                            vf.close()
-                        except Exception:
-                            pass
-                    try:
-                        yt.stdout.close()
-                    except Exception:
-                        pass
-
-            import threading
-            tee_t = threading.Thread(target=_tee_pipe, daemon=True)
-            tee_t.start()
-
-            def _finalize():
-                rc_mpv = mpv.wait()
-                tee_t.join(timeout=10)
-                if vault_part.exists() and vault_part.stat().st_size > 100_000:
-                    try:
-                        vault_part.replace(vault_file)
-                    except Exception:
-                        pass
-                else:
-                    vault_part.unlink(missing_ok=True)
-
-            threading.Thread(target=_finalize, daemon=True).start()
-
-        _vault_hit = next(
-            (c for c in (vault_file, VAULT_DIR / f"{vid}.webm", VAULT_DIR / vid) if c.exists() and c.stat().st_size > 100_000),
-            None,
-        )
         self._prefetch_next_cache()
-        if False and _vault_hit is not None:  # Vault hit disabled
-            vault_file = _vault_hit
-            print(f"[LYRA] Vault hit (0.0s): {vid}", flush=True)
-            _stop_all_mpv(getattr(self, "_mpv_proc", None))
-            self._mpv_proc = subprocess.Popen(
-                _wrap_mpv_isolated(_mpv_cmd(str(vault_file))),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            return
 
         def _worker():
             try:
-                ydl_opts = {
-                    "format": "bestaudio[ext=m4a]/bestaudio/best",
-                    "quiet": True,
-                    "no_warnings": True,
-                    "noplaylist": True,
-                    "source_address": "0.0.0.0",
-                    "cachedir": str(Path.home() / ".cache/lyra/yt-dlp"),
-                    "_cookiefile_disabled": "/home/elen/.cache/lyra/cookies.txt",
-                    "extractor_args": {
-                        "youtube": {
-                            "player_client": ["web_safari", "default"],
-                        }
-                    },
-                }
-                _start_pipe_and_vault()
-                return
-                return
-                mpv = subprocess.Popen(
-                    _wrap_mpv_isolated(_mpv_cmd(url, headers=hdrs)),
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                )
-                self._mpv_proc = mpv
-                err = (mpv.stderr.read() or b"").decode("utf-8", errors="ignore")
-                rc = mpv.wait()
-                if seq != self._play_seq or self._current.get("videoId") != vid:
-                    return
-                if rc != 0 and ("403" in err or "Forbidden" in err or not err.strip()):
-                    print(f"[LYRA] 403/error, pipe+vault fallback: {vid}", flush=True)
-                    _start_pipe_and_vault()
+                _start_stream()
             except Exception as exc:
-                if seq == self._play_seq:
-                    print(f"[LYRA] Resolver error ({exc}), pipe+vault fallback", flush=True)
-                    _start_pipe_and_vault()
+                if seq == self._play_seq and self._current.get("videoId") == vid:
+                    print(f"[LYRA] Resolver error ({exc}), falling back to local proxy", flush=True)
+                    _port = _ensure_local_proxy()
+                    self._playUrlSig.emit(f"http://127.0.0.1:{_port}/stream?vid={vid}")
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -3326,6 +3232,10 @@ def main():
             pass
         try:
             music._discord_rpc.clear()
+        except Exception:
+            pass
+        try:
+            _shutdown_local_proxy()
         except Exception:
             pass
         try:

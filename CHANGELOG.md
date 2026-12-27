@@ -1,3 +1,13 @@
+## v1.2.0
+- Added **Line** and **Bars** progress bar styles alongside the **Wave** style, and migrated **Bars** from CPU `Canvas` to GPU-accelerated `Repeater`/`Rectangle` items.
+- Added 3-state repeat mode (`Off` / `All` / `One`).
+- Rounded transport controls, replaced remaining back/forward `Canvas` arrows with sharp inline SVG `Image` icons, and fixed playlist list sync.
+- Stopped playback and cleared Discord RPC on logout, added early EOF resume, and fixed pending seek handling.
+- Fixed duplicate `ThemeBridge` custom background methods (keeping the Caelestia-style palette with `surfaceContainerLow`/`outlineVariant`), fixed `_parse_ver` pre-release ordering, removed wrong `@Slot` on `_theme_settings_path`, fixed `CACHE_DIR` override, resolved missing `self._ydl` in `_resolve_audio_url`, prevented spurious `audioOutputsChanged` emissions, and fixed MPRIS `Seeked` indentation in `seek_ratio`.
+- Bounded `_PROXY_CACHE`, `_url_cache`, `_qt_failed_vids`, and `_qt_ytdlp_tried_vids` with TTL/size limits; removed broken `Pipe+Vault` fallback and dead `mpv`/`if False` code; added clean local HTTP proxy shutdown on app exit.
+- Added PyInstaller excludes for unused heavy modules (`numpy`, `Qt3D*`, `QtQuick3D*`, `QtWebEngine*`, etc.) in `install.sh` and `lyra.spec`.
+- Translated all Turkish comments, logs, and `auth_webkit.py` strings to English.
+
 ## v1.0.7
 - Added ability to remove tracks directly from playlists via `remove_from_playlist` backend slot (`setVideoId`) and hover `✕` button in track cards.
 - Set Linux process name to `lyra` via `prctl` for cleaner identification in system monitors.

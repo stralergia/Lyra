@@ -70,84 +70,6 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 AUTH_PATH = DATA_DIR / "browser.json"
 CACHE_PATH = CACHE_DIR / "cache.json"
-MPV_SOCK = r"\\.\pipe\lyra-mpv" if sys.platform == "win32" else os.path.join(tempfile.gettempdir(), "lyra-mpv.sock")
-
-# --- Lyra mpv dbus isolation start ---
-import shutil as _shutil
-
-def _kill_stale_mpv():
-    import signal, subprocess as _sp
-    try:
-        out = _sp.check_output(["pgrep", "-f", "lyra-mpv.sock"], text=True).splitlines()
-        my_pid = str(os.getpid())
-        for line in out:
-            pid = line.strip().split()[0]
-            if pid and pid != my_pid:
-                try:
-                    os.kill(int(pid), signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-    except Exception:
-        pass
-    try:
-        if os.path.exists(MPV_SOCK):
-            os.unlink(MPV_SOCK)
-    except Exception:
-        pass
-
-def _stop_all_mpv(proc=None):
-    import signal, subprocess as _sp, time as _t
-    my_pid = os.getpid()
-    pids = set()
-
-    if proc is not None and getattr(proc, "poll", lambda: None)() is None:
-        pids.add(proc.pid)
-        try:
-            pgid = os.getpgid(proc.pid)
-            if pgid != os.getpgrp():
-                os.killpg(pgid, signal.SIGTERM)
-        except Exception:
-            pass
-
-    try:
-        out = _sp.check_output(["pgrep", "-f", "lyra-mpv.sock"], text=True).splitlines()
-        for line in out:
-            tok = line.strip().split()
-            if tok and tok[0].isdigit():
-                pid = int(tok[0])
-                if pid != my_pid:
-                    pids.add(pid)
-    except Exception:
-        pass
-
-    for pid in pids:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-
-    _t.sleep(0.12)
-    for pid in pids:
-        try:
-            os.kill(pid, 0)
-            os.kill(pid, signal.SIGKILL)
-        except Exception:
-            pass
-
-    try:
-        if os.path.exists(MPV_SOCK):
-            os.unlink(MPV_SOCK)
-    except Exception:
-        pass
-
-
-def _wrap_mpv_isolated(cmd):
-    if not cmd or cmd[0] == "dbus-run-session":
-        return cmd
-    if _shutil.which("dbus-run-session"):
-        return ["dbus-run-session", "--"] + list(cmd)
-    return cmd
-# --- Lyra mpv dbus isolation end ---
 
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -992,8 +914,7 @@ def try_start_mpris(backend):
                         if callable(fn):
                             fn(sec)
                             return
-                    mpv_cmd = getattr(backend, "_mpv_cmd", None)
-                    if callable(mpv_cmd):
+                    if hasattr(backend, "_qt_player"):
                         backend._qt_player.seek_relative(sec)
                 _run_ui(_cb)
 
@@ -1006,8 +927,7 @@ def try_start_mpris(backend):
                         if callable(fn):
                             fn(sec)
                             return
-                    mpv_cmd = getattr(backend, "_mpv_cmd", None)
-                    if callable(mpv_cmd):
+                    if hasattr(backend, "_qt_player"):
                         backend._qt_player.seek_absolute(sec)
                 _run_ui(_cb)
 
@@ -1449,7 +1369,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.1.0"
+CURRENT_VERSION = "1.2.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1560,7 +1480,6 @@ class MusicBackend(QObject):
         self._status = "Ready"
         self._is_playing = False
         self._current = {"title": "No track selected", "artist": "Lyra", "videoId": "", "thumb": "", "liked": False}
-        self._mpv_proc = None
         self._qt_player = QtAudioPlayer(self, volume=85)
         self._playUrlSig.connect(self._qt_player.play_url)
         self._qt_player.playbackEnded.connect(self._on_track_end)
@@ -1574,8 +1493,6 @@ class MusicBackend(QObject):
         self._qt_ytdlp_tried_vids = set()
         self._qt_player.playbackError.connect(self._on_qt_playback_error)
         self._qt_player.playbackReady.connect(self._on_qt_playback_ready)
-        if False:
-            pass
         self._ytdl_proc = None
         self._settings_file = Path.home() / ".config/lyra/settings.json"
         self._volume = 85
@@ -1736,12 +1653,6 @@ class MusicBackend(QObject):
         self._current_pid = ""
         self._current_ptitle = ""
         self._saved_pids = set()
-
-        if False:
-            pass
-
-        if False:
-            pass
 
         prof_dir = Path.home() / ".local/share/lyra/webprofile"
         if prof_dir.exists():
@@ -2345,23 +2256,6 @@ class MusicBackend(QObject):
             self.queueChanged.emit()
             self._play_track(self._queue[idx])
 
-    def _mpv_cmd(self, cmd):
-        if not os.path.exists(MPV_SOCK):
-            return None
-        try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.settimeout(0.15)
-            s.connect(MPV_SOCK)
-            s.sendall((json.dumps({"command": cmd}) + "\n").encode("utf-8"))
-            resp = s.recv(4096).decode("utf-8", errors="ignore")
-            s.close()
-            for line in resp.splitlines():
-                if line.strip():
-                    return json.loads(line)
-        except Exception:
-            return None
-        return None
-
     def _on_web_time(self, res):
         if res in (None, '', '[0,0,true]'):
             return
@@ -2380,28 +2274,6 @@ class MusicBackend(QObject):
             print(f"[LYRA-WEB-ERR] {err} | raw={res!r}", flush=True)
 
     def _poll_mpv(self):
-        if False:
-            if not host:
-                return
-            js = """
-            (function(){
-                const v = document.querySelector('video.html5-main-video') || document.querySelector('video');
-                if (!v) return null;
-                const ad = document.querySelector('#movie_player.ad-showing, .html5-video-player.ad-showing');
-                if (ad) {
-                    v.muted = true;
-                    v.playbackRate = 16.0;
-                    const skip = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
-                    if (skip) skip.click();
-                    else if (isFinite(v.duration) && v.duration > 0 && v.duration < 65) v.currentTime = v.duration - 0.1;
-                    return JSON.stringify([0, 0, false]);
-                }
-                if (v.playbackRate !== 1.0) v.playbackRate = 1.0;
-                if (v.muted) v.muted = false;
-                return JSON.stringify([Number(v.currentTime || 0), Number(isFinite(v.duration) ? v.duration : 0), Boolean(v.paused)]);
-            })();
-            """
-            return
         if not self._qt_player.is_active:
             return
         import time as _t
@@ -2678,7 +2550,7 @@ class MusicBackend(QObject):
         self._play_seq = getattr(self, "_play_seq", 0) + 1
         seq = self._play_seq
 
-        for attr in ("_ytdl_proc", "_mpv_proc", "_vault_proc"):
+        for attr in ("_ytdl_proc", "_vault_proc"):
             proc = getattr(self, attr, None)
             if proc and proc.poll() is None:
                 try:
@@ -2754,17 +2626,6 @@ class MusicBackend(QObject):
 
     @Slot(float)
     def seek_ratio(self, ratio):
-        if False:
-            if not host:
-                return
-            r = max(0.0, min(1.0, float(ratio)))
-            if self._duration > 0:
-                pos = r * self._duration
-                self._position = pos
-            else:
-                pass
-            self.nowPlayingChanged.emit()
-            return
         r = max(0.0, min(1.0, float(ratio)))
         if self._duration > 0:
             import time as _t
@@ -2880,10 +2741,6 @@ class MusicBackend(QObject):
 
     @Slot(int)
     def set_volume(self, vol):
-        self._volume = int(vol)
-        if False:
-            if not host:
-                return
         self._volume = max(0, min(100, int(vol)))
         try:
             import json
@@ -2977,7 +2834,6 @@ class MusicBackend(QObject):
     def stop_process(self):
         if hasattr(self, "_qt_player"):
             self._qt_player.stop()
-        self._mpv_proc = None
         self._ytdl_proc = None
 
     @Slot()
@@ -3035,12 +2891,6 @@ class MusicBackend(QObject):
 
     @Slot()
     def toggle_play(self):
-        if False:
-            if not host:
-                return
-            self._is_playing = not self._is_playing
-            self.nowPlayingChanged.emit()
-            return
         if not self._qt_player.is_active:
             if self._current.get("videoId"):
                 self._play_track(self._current)
@@ -3236,10 +3086,6 @@ def main():
             pass
         try:
             _shutdown_local_proxy()
-        except Exception:
-            pass
-        try:
-            _stop_all_mpv(getattr(music, "_mpv_proc", None))
         except Exception:
             pass
 

@@ -6,9 +6,10 @@ A lightweight, native YouTube Music desktop client built with **Python**, **Qt 6
 
 ## Highlights
 
-- **Live Dynamic Theming**: Adaptive **Caelestia**, **Dark**, and **Light** presets with real-time `scheme.json` wallpaper palette syncing and optional frosted glass transparency — no restart required.
+- **Live Dynamic Theming**: Adaptive **Caelestia**, **Dark**, **Light**, and **Custom** presets with real-time `scheme.json` wallpaper palette syncing and optional frosted glass transparency — no restart required.
 - **YouTube Music Account Sync**: Connect your account via `ytmusicapi` to browse Home, Quick Picks, Playlists, and Liked Music. Includes a clean **Welcome to Lyra** empty state when signed out.
-- **Fast Audio Streaming**: Uses `pytubefix` for fast audio stream resolution directly into **QtMultimedia** (`QMediaPlayer`, PipeWire-ready) with automatic retry on transient HTTP 403 responses.
+- **Fast Audio Streaming**: Uses `pytubefix` and a bounded local HTTP Range proxy into **QtMultimedia** (`QMediaPlayer`, PipeWire-ready) with dynamic audio output selection, early EOF resume, and automatic `yt-dlp` fallback.
+- **Modern Playback Controls**: Rounded transport controls, **Wave**, **Line**, and GPU-accelerated **Bars** progress bar styles, and a 3-state repeat mode (`Off` / `All` / `One`).
 - **Desktop & MPRIS2 Integration**: Accurate track duration syncing across track changes and replays, `Seeked` D-Bus signals on scrubbing, system tray icon (`assets/lyra-tray.svg`), and Discord Rich Presence.
 - **Keyboard-First & Single-Instance**: Built-in playback/seek/volume shortcuts, persistent fractional UI zoom (`Ctrl +` / `Ctrl -` / `Ctrl 0`), `fcntl.flock` single-instance lock, and clean `SIGINT` (`Ctrl+C`) shutdown.
 
@@ -31,7 +32,7 @@ git clone https://github.com/stralergia/Lyra.git
 cd Lyra
 ./install.sh
 ```
-- **Footprint:** ~34 MB on disk.
+- **Footprint:** ~442 MB on disk (standalone PyInstaller bundle including Qt 6 & FFmpeg). Source code and assets alone are ~500 KB.
 
 ### Updating
 

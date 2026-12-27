@@ -530,19 +530,19 @@ Image {
                             color: (win.navIndex > 0 && backMa.containsMouse) ? win.cSurfaceHigh : "transparent"
                             opacity: win.navIndex > 0 ? 1.0 : 0.3
                             Behavior on color { ColorAnimation { duration: 200 } }
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
+                            Image {
                                 anchors.centerIn: parent
-                                width: 14; height: 14
+                                width: 14
+                                height: 14
+                                sourceSize: Qt.size(42, 42)
+                                smooth: true
+                                mipmap: true
                                 property color c: win.cOnSurface
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = c; ctx.lineWidth = 1.8; ctx.lineCap = "round"; ctx.lineJoin = "round"
-                                    ctx.beginPath(); ctx.moveTo(9.5, 2.5); ctx.lineTo(4.5, 7); ctx.lineTo(9.5, 11.5); ctx.stroke()
-                                }
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none">' +
+                                    '<path d="M9.5 2.5L4.5 7L9.5 11.5" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+                                    '</svg>'
+                                )
                             }
                             MouseArea {
                                 id: backMa
@@ -562,19 +562,19 @@ Image {
                             color: (win.navIndex + 1 < win.navHistory.length && fwdMa.containsMouse) ? win.cSurfaceHigh : "transparent"
                             opacity: (win.navIndex + 1 < win.navHistory.length) ? 1.0 : 0.3
                             Behavior on color { ColorAnimation { duration: 200 } }
-                            Canvas {
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.textureSize: Qt.size(Math.max(1, Math.round(width * (Screen.devicePixelRatio || 1))), Math.max(1, Math.round(height * (Screen.devicePixelRatio || 1))))
+                            Image {
                                 anchors.centerIn: parent
-                                width: 14; height: 14
+                                width: 14
+                                height: 14
+                                sourceSize: Qt.size(42, 42)
+                                smooth: true
+                                mipmap: true
                                 property color c: win.cOnSurface
-                                onCChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = c; ctx.lineWidth = 1.8; ctx.lineCap = "round"; ctx.lineJoin = "round"
-                                    ctx.beginPath(); ctx.moveTo(4.5, 2.5); ctx.lineTo(9.5, 7); ctx.lineTo(4.5, 11.5); ctx.stroke()
-                                }
+                                source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none">' +
+                                    '<path d="M4.5 2.5L9.5 7L4.5 11.5" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+                                    '</svg>'
+                                )
                             }
                             MouseArea {
                                 id: fwdMa
@@ -2139,7 +2139,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.1.0"
+                                            text: "1.2.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2894,79 +2894,50 @@ visible: !win.showLyrics
                                 }
                             }
 
-                            // "bars" mode: Dense, bold, naturally wavy waveform bars (824a14604950.png style)
-                            Canvas {
+                            // "bars" mode: Dense, bold, GPU-accelerated waveform bars
+                            Item {
                                 id: barsCanvas
                                 anchors.fill: parent
                                 visible: waveCanvas.styleMode === "bars"
                                 property real barPhase: 0
+                                readonly property real barW: 3.2
+                                readonly property real gap: 2.4
+                                readonly property real stepX: barW + gap
+                                readonly property int barCount: Math.max(16, Math.floor((width + gap) / stepX))
+                                readonly property real totalW: barCount * barW + (barCount - 1) * gap
+                                readonly property real offsetX: (width - totalW) * 0.5
+                                readonly property real activeX: width * Math.max(0, Math.min(1, waveCanvas.p))
+                                readonly property real maxH: Math.max(10, height - 6)
+                                readonly property real playScale: music.isPlaying ? 1.0 : 0.45
+
+                                function hash01(n) {
+                                    const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453
+                                    return x - Math.floor(x)
+                                }
 
                                 Timer {
                                     interval: 48
                                     running: barsCanvas.visible && music.isPlaying
                                     repeat: true
-                                    onTriggered: {
-                                        barsCanvas.barPhase += 0.12
-                                        barsCanvas.requestPaint()
-                                    }
+                                    onTriggered: barsCanvas.barPhase += 0.12
                                 }
 
-                                Connections {
-                                    target: waveCanvas
-                                    function onPChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
-                                    function onStyleModeChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
-                                    function onColActiveChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
-                                    function onColTrackChanged() { if (barsCanvas.visible) barsCanvas.requestPaint() }
-                                }
-
-                                function drawPill(ctx, x, y, w, h) {
-                                    var r = Math.min(w * 0.5, h * 0.5)
-                                    ctx.beginPath()
-                                    ctx.moveTo(x + r, y)
-                                    ctx.lineTo(x + w - r, y)
-                                    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-                                    ctx.lineTo(x + w, y + h - r)
-                                    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-                                    ctx.lineTo(x + r, y + h)
-                                    ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-                                    ctx.lineTo(x, y + r)
-                                    ctx.quadraticCurveTo(x, y, x + r, y)
-                                    ctx.closePath()
-                                    ctx.fill()
-                                }
-
-                                function hash01(n) {
-                                    var x = Math.sin(n * 12.9898 + 78.233) * 43758.5453
-                                    return x - Math.floor(x)
-                                }
-
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-
-                                    var barW = 3.2
-                                    var gap = 2.4
-                                    var stepX = barW + gap
-                                    var count = Math.max(16, Math.floor((width + gap) / stepX))
-                                    var totalW = count * barW + (count - 1) * gap
-                                    var offsetX = (width - totalW) * 0.5
-                                    var prog = Math.max(0, Math.min(1, waveCanvas.p))
-                                    var activeX = width * prog
-                                    var maxH = Math.max(10, height - 6)
-                                    var playing = music.isPlaying ? 1.0 : 0.45
-
-                                    for (var i = 0; i < count; i++) {
-                                        // Bold minimum height of 5.5px so bars never shrink to dots
-                                        var baseVal = 0.45 + 0.55 * hash01(i * 3.17 + 1.3)
-                                        var waveOsc = 0.85 + 0.15 * Math.sin(barsCanvas.barPhase + i * 0.38)
-                                        var bh = Math.max(5.5, Math.min(maxH, maxH * baseVal * waveOsc * playing))
-                                        var bx = offsetX + i * stepX
-                                        var by = (height - bh) * 0.5
-
-                                        var passed = (bx + barW * 0.5) <= activeX
-                                        var c = passed ? waveCanvas.colActive : waveCanvas.colTrack
-                                        ctx.fillStyle = Qt.rgba(c.r, c.g, c.b, passed ? 0.94 : 0.32)
-                                        drawPill(ctx, bx, by, barW, bh)
+                                Repeater {
+                                    model: barsCanvas.visible ? barsCanvas.barCount : 0
+                                    Rectangle {
+                                        required property int index
+                                        readonly property real baseVal: 0.45 + 0.55 * barsCanvas.hash01(index * 3.17 + 1.3)
+                                        readonly property real waveOsc: 0.85 + 0.15 * Math.sin(barsCanvas.barPhase + index * 0.38)
+                                        readonly property bool passed: (x + width * 0.5) <= barsCanvas.activeX
+                                        x: barsCanvas.offsetX + index * barsCanvas.stepX
+                                        width: barsCanvas.barW
+                                        height: Math.max(5.5, Math.min(barsCanvas.maxH, barsCanvas.maxH * baseVal * waveOsc * barsCanvas.playScale))
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        radius: Math.min(width, height) * 0.5
+                                        color: {
+                                            const c = passed ? waveCanvas.colActive : waveCanvas.colTrack
+                                            return Qt.rgba(c.r, c.g, c.b, passed ? 0.94 : 0.32)
+                                        }
                                     }
                                 }
                             }

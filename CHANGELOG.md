@@ -1,3 +1,8 @@
+## v1.6.0
+- Added Material 3 / Caelestia **Artist** and **Album** detail views (`open_artist`, `open_album`, `open_artist_by_name`, `open_album_by_name`, `play_list_shuffled`) with hero cards, Top Songs, horizontal Albums & Singles shelf, and full `<` / `>` navigation history support.
+- Added 4 natural entry points: Search (`Artists` / `Albums`), right-click `trackContextMenu` (`Go to Artist` / `Go to Album`), clickable artist/album links in List view, and clickable artist name in Now Playing.
+- Added search relevance ranking (`_rank_search_results`) so exact title/artist matches appear at the top instead of unrelated playlists or recommendations.
+
 ## v1.5.0
 - Added in-list instant **Filter** (`Filter in list...` across title, artist, and album) and **Sort** controls (`Default` / `Title` / `Artist`) for **Liked Music** and opened **Playlists**.
 - Added **Settings → Integrations → Discord Rich Presence** toggle and optional custom `App ID` configuration backed by `~/.config/lyra/settings.json`.

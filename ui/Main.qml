@@ -233,7 +233,32 @@ ApplicationWindow {
     property bool showSettings: false
     property string progressStyle: music.progressStyle // "wave" | "line" | "bars" (Equalizer)
     property bool showPlaylists: false
+    property bool showArtist: false
+    property bool showAlbum: false
     property bool showLyrics: false
+
+    function openTrackArtist(track) {
+        if (!track) return
+        const aid = String(track.artistId || "").trim()
+        const aname = String(track.artist || "").trim()
+        if (aid) {
+            music.open_artist(aid, aname)
+        } else if (aname) {
+            music.open_artist_by_name(aname)
+        }
+    }
+
+    function openTrackAlbum(track) {
+        if (!track) return
+        const alid = String(track.albumId || "").trim()
+        const alname = String(track.album || "").trim()
+        const aname = String(track.artist || "").trim()
+        if (alid) {
+            music.open_album(alid, alname)
+        } else if (alname) {
+            music.open_album_by_name(alname, aname)
+        }
+    }
     Connections {
         target: music
         function onNowPlayingChanged() {
@@ -243,16 +268,18 @@ ApplicationWindow {
         }
     }
 
-    property var navHistory: [{ tab: "Home", home: true, playlists: false, settings: false }]
+    property var navHistory: [{ tab: "Home", home: true, playlists: false, settings: false, artist: false, album: false }]
     property int navIndex: 0
     property bool _navLock: false
 
-    function pushNav(tab, home, playlists, settings) {
+    function pushNav(tab, home, playlists, settings, artist, album) {
         if (win._navLock) return
+        const a = !!artist
+        const al = !!album
         var cur = win.navHistory[win.navIndex]
-        if (cur && cur.tab === tab && cur.home === home && cur.playlists === playlists && cur.settings === settings) return
+        if (cur && cur.tab === tab && cur.home === home && cur.playlists === playlists && cur.settings === settings && !!cur.artist === a && !!cur.album === al) return
         var next = win.navHistory.slice(0, win.navIndex + 1)
-        next.push({ tab: tab, home: home, playlists: playlists, settings: settings })
+        next.push({ tab: tab, home: home, playlists: playlists, settings: settings, artist: a, album: al })
         win.navHistory = next
         win.navIndex = next.length - 1
     }
@@ -264,6 +291,8 @@ ApplicationWindow {
         win.showHomeSections = state.home
         win.showPlaylists = state.playlists
         win.showSettings = state.settings
+        win.showArtist = !!state.artist
+        win.showAlbum = !!state.album
         win._navLock = false
     }
 
@@ -316,8 +345,28 @@ ApplicationWindow {
             win.showHomeSections = false
             win.showSettings = false
             win.showPlaylists = false
+            win.showArtist = false
+            win.showAlbum = false
             win.activeTab = title || "Playlist"
-            win.pushNav(win.activeTab, false, false, false)
+            win.pushNav(win.activeTab, false, false, false, false, false)
+        }
+        function onArtistOpened(name) {
+            win.showHomeSections = false
+            win.showSettings = false
+            win.showPlaylists = false
+            win.showAlbum = false
+            win.showArtist = true
+            win.activeTab = name || "Artist"
+            win.pushNav(win.activeTab, false, false, false, true, false)
+        }
+        function onAlbumOpened(title) {
+            win.showHomeSections = false
+            win.showSettings = false
+            win.showPlaylists = false
+            win.showArtist = false
+            win.showAlbum = true
+            win.activeTab = title || "Album"
+            win.pushNav(win.activeTab, false, false, false, false, true)
         }
     }
 
@@ -500,23 +549,25 @@ Image {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     win.activeTab = modelData.name
+                                    win.showArtist = false
+                                    win.showAlbum = false
                                     if (modelData.name === "Home") {
                                         win.showSettings = false
                                         win.showPlaylists = false
                                         win.showHomeSections = true
-                                        win.pushNav("Home", true, false, false)
+                                        win.pushNav("Home", true, false, false, false, false)
                                         music.load_home()
                                     } else if (modelData.name === "Liked Music") {
                                         win.showSettings = false
                                         win.showPlaylists = false
                                         win.showHomeSections = false
-                                        win.pushNav("Liked Music", false, false, false)
+                                        win.pushNav("Liked Music", false, false, false, false, false)
                                         music.load_liked()
                                     } else if (modelData.name === "Playlists") {
                                         win.showSettings = false
                                         win.showHomeSections = false
                                         win.showPlaylists = true
-                                        win.pushNav("Playlists", false, true, false)
+                                        win.pushNav("Playlists", false, true, false, false, false)
                                         music.load_playlists()
                                     }
                                 }
@@ -707,7 +758,11 @@ Image {
                                         if (text.trim().length > 0) {
                                             win.activeTab = "Search: " + text
                                             win.showSettings = false
-                                        win.showHomeSections = false
+                                            win.showPlaylists = false
+                                            win.showHomeSections = false
+                                            win.showArtist = false
+                                            win.showAlbum = false
+                                            win.pushNav(win.activeTab, false, false, false, false, false)
                                             music.search(text)
                                         }
                                     }
@@ -727,6 +782,7 @@ Image {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        visible: !win.showArtist && !win.showAlbum
                         Text {
                             visible: !win.showHomeSections
                             text: win.activeTab
@@ -943,7 +999,7 @@ Image {
 
                     RowLayout {
                         id: searchFilterBar
-                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists && win.activeTab.indexOf("Search:") === 0
+                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists && !win.showArtist && !win.showAlbum && win.activeTab.indexOf("Search:") === 0
                         Layout.fillWidth: true
                         spacing: 6
 
@@ -1057,7 +1113,7 @@ Image {
 
                     // HOME: YouTube Music sections (Quick picks, Library, Forgotten favorites...)
                     ListView {
-                        visible: win.showHomeSections && !win.showSettings && music.loggedIn
+                        visible: win.showHomeSections && !win.showSettings && !win.showArtist && !win.showAlbum && music.loggedIn
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -1195,7 +1251,7 @@ Image {
                     // PLAYLISTS PAGE
                     GridView {
                         id: plGrid
-                        visible: win.showPlaylists && !win.showSettings
+                        visible: win.showPlaylists && !win.showSettings && !win.showArtist && !win.showAlbum
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -2517,7 +2573,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.5.0"
+                                            text: "1.6.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2635,7 +2691,7 @@ Image {
 
                     RowLayout {
                         id: trackFilterBar
-                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists && win.activeTab.indexOf("Search:") !== 0 && music.tracks.length > 0
+                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists && !win.showArtist && !win.showAlbum && win.activeTab.indexOf("Search:") !== 0 && music.tracks.length > 0
                         Layout.fillWidth: true
                         Layout.leftMargin: 3
                         Layout.rightMargin: 3
@@ -2754,7 +2810,7 @@ Image {
                     // LIST / GRID VIEW (Liked Music, Playlist, Search)
                     GridView {
                         id: trackGrid
-                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists
+                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists && !win.showArtist && !win.showAlbum
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -2881,9 +2937,20 @@ Image {
                                             Text {
                                                 text: trkDel.modelData.artist
                                                 font.pixelSize: 11
-                                                color: win.cMuted
+                                                color: artistRowMa.containsMouse ? win.cPrimary : win.cMuted
+                                                font.underline: artistRowMa.containsMouse
                                                 elide: Text.ElideRight
                                                 Layout.fillWidth: true
+                                                MouseArea {
+                                                    id: artistRowMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: (mouse) => {
+                                                        mouse.accepted = true
+                                                        win.openTrackArtist(trkDel.modelData)
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -2893,8 +2960,19 @@ Image {
                                             Layout.preferredWidth: Math.min(200, Math.floor(trackGrid.width * 0.24))
                                             text: alb
                                             font.pixelSize: 12
-                                            color: win.cMuted
+                                            color: albumRowMa.containsMouse ? win.cPrimary : win.cMuted
+                                            font.underline: albumRowMa.containsMouse
                                             elide: Text.ElideRight
+                                            MouseArea {
+                                                id: albumRowMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: (mouse) => {
+                                                    mouse.accepted = true
+                                                    win.openTrackAlbum(trkDel.modelData)
+                                                }
+                                            }
                                         }
 
                                         Text {
@@ -2990,6 +3068,21 @@ Image {
                                         if (mouse.button === Qt.RightButton) {
                                             trackContextMenu.openFor(trkDel.modelData, tma, mouse.x, mouse.y)
                                         } else {
+                                            const item = trkDel.modelData
+                                            if (item && !item.videoId) {
+                                                if (item.resultType === "artist" && (item.browseId || item.artistId)) {
+                                                    music.open_artist(item.browseId || item.artistId, item.title || "")
+                                                    return
+                                                }
+                                                if (item.resultType === "album" && (item.browseId || item.albumId)) {
+                                                    music.open_album(item.browseId || item.albumId, item.title || "")
+                                                    return
+                                                }
+                                                if (item.playlistId) {
+                                                    music.open_playlist(item.playlistId, item.title || "Playlist")
+                                                    return
+                                                }
+                                            }
                                             music.play_list_item(trackGrid.filteredTracks, trkDel.index)
                                         }
                                     }
@@ -3027,6 +3120,587 @@ Image {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // ALBUM DETAIL VIEW (Material 3 Hero + Track List)
+                    ScrollView {
+                        id: albumScroll
+                        visible: win.showAlbum && !win.showSettings
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: availableWidth
+                        background: Item {}
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+
+                        ColumnLayout {
+                            width: albumScroll.availableWidth
+                            spacing: 16
+
+                            // Hero Card
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: albumHeroRow.implicitHeight + 36
+                                radius: 20
+                                color: win.cSurface
+
+                                RowLayout {
+                                    id: albumHeroRow
+                                    anchors.fill: parent
+                                    anchors.margins: 18
+                                    spacing: 18
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 136
+                                        Layout.preferredHeight: 136
+                                        radius: 14
+                                        color: win.cPrimaryCont
+                                        clip: true
+                                        Image {
+                                            id: albumHeroImg
+                                            visible: false
+                                            layer.enabled: true
+                                            anchors.fill: parent
+                                            source: (music.albumDetail && music.albumDetail.thumb) ? music.albumDetail.thumb : ""
+                                            sourceSize: Qt.size(272, 272)
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                        }
+                                        Rectangle {
+                                            id: albumHeroMask
+                                            anchors.fill: parent
+                                            radius: 14
+                                            visible: false
+                                            layer.enabled: true
+                                            antialiasing: true
+                                            layer.smooth: true
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            source: albumHeroImg
+                                            maskEnabled: true
+                                            maskSource: albumHeroMask
+                                            maskThresholdMin: 0.5
+                                            maskSpreadAtMin: 0.1
+                                        }
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: parent.radius
+                                            color: "transparent"
+                                            antialiasing: true
+                                            border.width: 1.5
+                                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.55)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignVCenter
+                                        spacing: 6
+
+                                        Text {
+                                            text: "ALBUM"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: win.cPrimary
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (music.albumDetail && music.albumDetail.title) ? music.albumDetail.title : "Album"
+                                            font.pixelSize: 22
+                                            font.bold: true
+                                            color: win.cOnSurface
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (music.albumDetail && music.albumDetail.artist) ? music.albumDetail.artist : ""
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                            color: albumHeroArtistMa.containsMouse ? win.cPrimary : win.cOnSurface
+                                            font.underline: albumHeroArtistMa.containsMouse
+                                            elide: Text.ElideRight
+                                            MouseArea {
+                                                id: albumHeroArtistMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const ad = music.albumDetail
+                                                    if (ad && ad.artistId) music.open_artist(ad.artistId, ad.artist || "")
+                                                    else if (ad && ad.artist) music.open_artist_by_name(ad.artist)
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: {
+                                                const ad = music.albumDetail || {}
+                                                let parts = []
+                                                if (ad.year) parts.push(ad.year)
+                                                if (ad.trackCount) parts.push(ad.trackCount + " tracks")
+                                                if (ad.duration) parts.push(ad.duration)
+                                                return parts.join(" • ")
+                                            }
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                            elide: Text.ElideRight
+                                        }
+
+                                        RowLayout {
+                                            Layout.topMargin: 6
+                                            spacing: 10
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 96
+                                                Layout.preferredHeight: 36
+                                                radius: 18
+                                                color: win.cPrimary
+                                                opacity: albumPlayMa.containsMouse ? 0.90 : 1.0
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: "▶  Play"
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                    color: win.cOnPrimary
+                                                }
+                                                MouseArea {
+                                                    id: albumPlayMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        const tr = (music.albumDetail && music.albumDetail.tracks) ? music.albumDetail.tracks : []
+                                                        if (tr.length > 0) music.play_list_item(tr, 0)
+                                                    }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 98
+                                                Layout.preferredHeight: 36
+                                                radius: 18
+                                                color: albumShufMa.containsMouse ? win.cPrimaryCont : win.cSurfaceHigh
+                                                Behavior on color { ColorAnimation { duration: 150 } }
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: "Shuffle"
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.Medium
+                                                    color: win.cOnSurface
+                                                }
+                                                MouseArea {
+                                                    id: albumShufMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        const tr = (music.albumDetail && music.albumDetail.tracks) ? music.albumDetail.tracks : []
+                                                        if (tr.length > 0) music.play_list_shuffled(tr)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Album Track Rows
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Repeater {
+                                    model: (music.albumDetail && music.albumDetail.tracks) ? music.albumDetail.tracks : []
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 54
+                                        radius: 14
+                                        color: alRowMa.containsMouse ? win.cSurfaceHigh : win.cSurface
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 14
+                                            spacing: 12
+
+                                            Text {
+                                                Layout.preferredWidth: 24
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: index + 1
+                                                font.pixelSize: 12
+                                                color: win.cMuted
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.title
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                    color: win.cOnSurface
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.artist
+                                                    font.pixelSize: 11
+                                                    color: win.cMuted
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Text {
+                                                text: String(modelData.duration || "")
+                                                font.pixelSize: 12
+                                                color: win.cMuted
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: alRowMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: (mouse) => {
+                                                if (mouse.button === Qt.RightButton) {
+                                                    trackContextMenu.openFor(modelData, alRowMa, mouse.x, mouse.y)
+                                                } else {
+                                                    music.play_list_item(music.albumDetail.tracks, index)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Item { Layout.preferredHeight: 16 }
+                        }
+                    }
+
+                    // ARTIST DETAIL VIEW (Material 3 Hero + Top Songs + Albums & Singles)
+                    ScrollView {
+                        id: artistScroll
+                        visible: win.showArtist && !win.showSettings
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: availableWidth
+                        background: Item {}
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+
+                        ColumnLayout {
+                            width: artistScroll.availableWidth
+                            spacing: 18
+
+                            // Artist Hero Card
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: artistHeroRow.implicitHeight + 36
+                                radius: 20
+                                color: win.cSurface
+
+                                RowLayout {
+                                    id: artistHeroRow
+                                    anchors.fill: parent
+                                    anchors.margins: 18
+                                    spacing: 18
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 124
+                                        Layout.preferredHeight: 124
+                                        radius: 62
+                                        color: win.cPrimaryCont
+                                        clip: true
+                                        Image {
+                                            id: artistHeroImg
+                                            visible: false
+                                            layer.enabled: true
+                                            anchors.fill: parent
+                                            source: (music.artistDetail && music.artistDetail.thumb) ? music.artistDetail.thumb : ""
+                                            sourceSize: Qt.size(256, 256)
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                        }
+                                        Rectangle {
+                                            id: artistHeroMask
+                                            anchors.fill: parent
+                                            radius: 62
+                                            visible: false
+                                            layer.enabled: true
+                                            antialiasing: true
+                                            layer.smooth: true
+                                        }
+                                        MultiEffect {
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            source: artistHeroImg
+                                            maskEnabled: true
+                                            maskSource: artistHeroMask
+                                            maskThresholdMin: 0.5
+                                            maskSpreadAtMin: 0.1
+                                        }
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: 62
+                                            color: "transparent"
+                                            antialiasing: true
+                                            border.width: 2
+                                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.55)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignVCenter
+                                        spacing: 5
+
+                                        Text {
+                                            text: "ARTIST"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: win.cPrimary
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (music.artistDetail && music.artistDetail.name) ? music.artistDetail.name : "Artist"
+                                            font.pixelSize: 24
+                                            font.bold: true
+                                            color: win.cOnSurface
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            visible: text.length > 0
+                                            text: (music.artistDetail && music.artistDetail.subscribers) ? (music.artistDetail.subscribers + " subscribers") : ""
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: text.length > 0
+                                            text: (music.artistDetail && music.artistDetail.description) ? music.artistDetail.description : ""
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                            wrapMode: Text.WordWrap
+                                        }
+
+                                        Rectangle {
+                                            Layout.topMargin: 6
+                                            Layout.preferredWidth: 144
+                                            Layout.preferredHeight: 36
+                                            radius: 18
+                                            color: win.cPrimary
+                                            opacity: artPlayMa.containsMouse ? 0.90 : 1.0
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "▶  Play Top Songs"
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold
+                                                color: win.cOnPrimary
+                                            }
+                                            MouseArea {
+                                                id: artPlayMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const ts = (music.artistDetail && music.artistDetail.topSongs) ? music.artistDetail.topSongs : []
+                                                    if (ts.length > 0) music.play_list_item(ts, 0)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Top Songs
+                            Text {
+                                visible: music.artistDetail && music.artistDetail.topSongs && music.artistDetail.topSongs.length > 0
+                                text: "Top Songs"
+                                font.pixelSize: 17
+                                font.bold: true
+                                color: win.cOnSurface
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Repeater {
+                                    model: (music.artistDetail && music.artistDetail.topSongs) ? music.artistDetail.topSongs : []
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 56
+                                        radius: 14
+                                        color: tsRowMa.containsMouse ? win.cSurfaceHigh : win.cSurface
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 14
+                                            spacing: 10
+
+                                            Text {
+                                                Layout.preferredWidth: 22
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: index + 1
+                                                font.pixelSize: 11
+                                                color: win.cMuted
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 38
+                                                Layout.preferredHeight: 38
+                                                radius: 8
+                                                color: win.cPrimaryCont
+                                                clip: true
+                                                Image {
+                                                    anchors.fill: parent
+                                                    source: modelData.thumb || ""
+                                                    sourceSize: Qt.size(96, 96)
+                                                    fillMode: Image.PreserveAspectCrop
+                                                    asynchronous: true
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.title
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                    color: win.cOnSurface
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.album || modelData.artist
+                                                    font.pixelSize: 11
+                                                    color: win.cMuted
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Text {
+                                                text: String(modelData.duration || "")
+                                                font.pixelSize: 12
+                                                color: win.cMuted
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: tsRowMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: (mouse) => {
+                                                if (mouse.button === Qt.RightButton) {
+                                                    trackContextMenu.openFor(modelData, tsRowMa, mouse.x, mouse.y)
+                                                } else {
+                                                    music.play_list_item(music.artistDetail.topSongs, index)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Albums & Singles (Horizontal Shelf)
+                            Text {
+                                visible: music.artistDetail && music.artistDetail.albums && music.artistDetail.albums.length > 0
+                                text: "Albums & Singles"
+                                font.pixelSize: 17
+                                font.bold: true
+                                color: win.cOnSurface
+                                Layout.topMargin: 4
+                            }
+
+                            ListView {
+                                visible: music.artistDetail && music.artistDetail.albums && music.artistDetail.albums.length > 0
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 184
+                                orientation: ListView.Horizontal
+                                clip: true
+                                spacing: 12
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: (music.artistDetail && music.artistDetail.albums) ? music.artistDetail.albums : []
+                                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AlwaysOff }
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: 140
+                                    height: 180
+                                    radius: 14
+                                    color: artAlbMa.containsMouse ? win.cSurfaceHigh : win.cSurface
+                                    Behavior on color { ColorAnimation { duration: 180 } }
+
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 8
+                                        spacing: 6
+
+                                        Rectangle {
+                                            width: 124
+                                            height: 124
+                                            radius: 10
+                                            color: win.cPrimaryCont
+                                            clip: true
+                                            Image {
+                                                anchors.fill: parent
+                                                source: modelData.thumb || ""
+                                                sourceSize: Qt.size(200, 200)
+                                                fillMode: Image.PreserveAspectCrop
+                                                asynchronous: true
+                                            }
+                                        }
+                                        Text {
+                                            width: 124
+                                            text: modelData.title
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: win.cOnSurface
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            width: 124
+                                            text: modelData.year ? (modelData.type + " • " + modelData.year) : modelData.type
+                                            font.pixelSize: 10
+                                            color: win.cMuted
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: artAlbMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: music.open_album(modelData.browseId, modelData.title)
+                                    }
+                                }
+                            }
+                            Item { Layout.preferredHeight: 16 }
                         }
                     }
                 }
@@ -3123,9 +3797,17 @@ Image {
                     Text {
                         text: music.currentTrack.artist
                         font.pixelSize: 11
-                        color: win.cMuted
+                        color: npArtistMa.containsMouse ? win.cPrimary : win.cMuted
+                        font.underline: npArtistMa.containsMouse
                         elide: Text.ElideRight
                         Layout.fillWidth: true
+                        MouseArea {
+                            id: npArtistMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.openTrackArtist(music.currentTrack)
+                        }
                     }
 
                     Rectangle {
@@ -4625,6 +5307,61 @@ Image {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
                 radius: 12
+                color: ctxArtMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    text: "Go to Artist"
+                    font.pixelSize: 13
+                    color: win.cOnSurface
+                }
+                MouseArea {
+                    id: ctxArtMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const t = trackContextMenu.targetTrack
+                        trackContextMenu.close()
+                        win.openTrackArtist(t)
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: !!(trackContextMenu.targetTrack && (trackContextMenu.targetTrack.albumId || trackContextMenu.targetTrack.album))
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: ctxAlbMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    text: "Go to Album"
+                    font.pixelSize: 13
+                    color: win.cOnSurface
+                }
+                MouseArea {
+                    id: ctxAlbMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const t = trackContextMenu.targetTrack
+                        trackContextMenu.close()
+                        win.openTrackAlbum(t)
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
                 color: ctxCopyMa.containsMouse ? win.cSurfaceHigh : "transparent"
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Text {
@@ -4869,7 +5606,7 @@ Image {
             function onStatusChanged() {
                 const msg = String(music.status || "").trim();
                 if (!msg) return;
-                const silent = ["Ready", "Connected", "Refreshing...", "Loading liked music...", "Opening playlist...", "Deleting playlist...", "Creating playlist...", "Renaming playlist...", "Adding track to playlist...", "Removing track from playlist..."];
+                const silent = ["Ready", "Connected", "Refreshing...", "Loading liked music...", "Opening playlist...", "Loading artist...", "Loading album...", "Deleting playlist...", "Creating playlist...", "Renaming playlist...", "Adding track to playlist...", "Removing track from playlist..."];
                 if (silent.indexOf(msg) !== -1 || msg.indexOf("Searching") === 0) return;
                 statusToast.toastText = msg;
                 statusToast.shown = true;

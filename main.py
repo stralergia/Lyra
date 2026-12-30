@@ -1409,7 +1409,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.5.0"
+CURRENT_VERSION = "1.6.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1446,6 +1446,9 @@ class MusicBackend(QObject):
     currentPlaylistChanged = Signal()
     viewModeChanged = Signal()
     discordRpcChanged = Signal()
+    detailChanged = Signal()
+    artistOpened = Signal(str)
+    albumOpened = Signal(str)
 
 
     @Slot()
@@ -1517,6 +1520,8 @@ class MusicBackend(QObject):
         self._sections = []
         self._tracks = []
         self._playlists = []
+        self._artist_detail = {}
+        self._album_detail = {}
         self._queue = []
         self._queue_index = -1
         self._status = "Ready"
@@ -1840,18 +1845,29 @@ class MusicBackend(QObject):
                 m, s = divmod(rem, 60)
                 dur = f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
         raw_album = item.get("album")
+        album_id = ""
         if isinstance(raw_album, dict):
             album_name = str(raw_album.get("name") or "").strip()
+            album_id = str(raw_album.get("id") or "").strip()
         elif isinstance(raw_album, str):
             album_name = raw_album.strip()
         else:
             album_name = ""
+        artist_id = ""
+        for a in (artists or []):
+            if isinstance(a, dict) and a.get("id"):
+                artist_id = str(a["id"]).strip()
+                break
         return {
             "title": title,
             "artist": artist_str,
+            "artistId": artist_id,
             "album": album_name,
+            "albumId": album_id,
             "videoId": vid or "",
             "playlistId": pid or "",
+            "browseId": str(item.get("browseId") or ""),
+            "resultType": str(item.get("resultType") or "").lower(),
             "setVideoId": item.get("setVideoId") or "",
             "thumb": thumb,
             "duration": dur,
@@ -2225,6 +2241,65 @@ class MusicBackend(QObject):
                 print("Suggestions error:", e)
         threading.Thread(target=worker, daemon=True).start()
 
+    @staticmethod
+    def _rank_search_results(items, query: str, filter_type: str = "all"):
+        q = " ".join((query or "").casefold().split())
+        if not q or not items:
+            return items
+        tokens = [tok for tok in q.split() if len(tok) >= 2] or [q]
+
+        def _score(idx_item):
+            idx, it = idx_item
+            title = " ".join(str(it.get("title") or "").casefold().split())
+            artist = " ".join(str(it.get("artist") or "").casefold().split())
+            album = " ".join(str(it.get("album") or "").casefold().split())
+            combined = f"{title} {artist} {album}"
+            rtype = str(it.get("resultType") or "").casefold()
+            cat = str(it.get("_category") or "").casefold()
+
+            score = 0.0
+            if title == q:
+                score += 120.0
+            elif title.startswith(q):
+                score += 75.0
+            elif q in title:
+                score += 50.0
+
+            if artist == q:
+                score += 95.0
+            elif artist.startswith(q):
+                score += 60.0
+            elif q in artist:
+                score += 40.0
+
+            matched_tokens = sum(1 for tok in tokens if tok in combined)
+            token_ratio = matched_tokens / len(tokens)
+            score += token_ratio * 55.0
+            if matched_tokens == len(tokens) and len(tokens) > 1:
+                score += 25.0
+
+            if "top result" in cat and matched_tokens > 0:
+                score += 25.0
+
+            if filter_type == "all":
+                if rtype in ("song", "artist", "album"):
+                    score += 16.0
+                elif rtype == "video":
+                    score += 4.0
+                elif rtype in ("playlist", "community playlist", "episode", "podcast"):
+                    score -= 28.0
+            elif filter_type == "songs" and rtype == "song":
+                score += 10.0
+
+            # Gentle tie-breaker preserving ytmusicapi order among equal relevance
+            score -= idx * 0.4
+            return -score
+
+        ranked = [it for _, it in sorted(enumerate(items), key=_score)]
+        for it in ranked:
+            it.pop("_category", None)
+        return ranked
+
     @Slot(str, str)
     def search_with_filter(self, query, filter_type="all"):
         q = (query or "").strip()
@@ -2247,7 +2322,7 @@ class MusicBackend(QObject):
             self.tracksChanged.emit()
             self._set_status(f"Searching {ft}: {q}...")
             try:
-                ckey = f"{q.lower()}:{ft}"
+                ckey = f"{q.lower()}:{ft}:v2"
                 cached_items = self._cache.get_json("search", ckey, ttl=900)
                 if cached_items is not None:
                     items = cached_items
@@ -2258,11 +2333,40 @@ class MusicBackend(QObject):
                         res = self._yt.search(q, filter=ft, limit=30)
                     items = []
                     for t in (res or []):
+                        cat = str(t.get("category") or "")
+                        rtype = (t.get("resultType") or ft or "").lower()
+                        if rtype in ("artist", "album"):
+                            title = t.get("title") or t.get("artist") or ""
+                            bid = str(t.get("browseId") or "")
+                            pid = str(t.get("playlistId") or "")
+                            thumbs = t.get("thumbnails") or []
+                            thumb = thumbs[-1]["url"] if thumbs else ""
+                            artists_list = t.get("artists") or []
+                            artist_str = ", ".join(a.get("name", "") for a in artists_list if isinstance(a, dict) and a.get("name"))
+                            artist_id = next((str(a.get("id")) for a in artists_list if isinstance(a, dict) and a.get("id")), "")
+                            if not artist_str:
+                                artist_str = t.get("author") or t.get("subscribers") or rtype.capitalize()
+                            if title and (bid or pid):
+                                items.append({
+                                    "title": title,
+                                    "artist": artist_str,
+                                    "artistId": bid if rtype == "artist" else artist_id,
+                                    "album": title if rtype == "album" else "",
+                                    "albumId": bid if rtype == "album" else "",
+                                    "videoId": "",
+                                    "playlistId": pid if rtype == "album" else "",
+                                    "browseId": bid,
+                                    "resultType": rtype,
+                                    "thumb": thumb,
+                                    "duration": str(t.get("year") or ""),
+                                    "_category": cat,
+                                })
+                            continue
                         f = self._fmt_item(t)
                         if f:
+                            f["_category"] = cat
                             items.append(f)
                             continue
-                        rtype = (t.get("resultType") or ft or "").lower()
                         title = t.get("title") or t.get("artist") or ""
                         pid = t.get("playlistId") or t.get("browseId") or ""
                         thumbs = t.get("thumbnails") or []
@@ -2271,12 +2375,18 @@ class MusicBackend(QObject):
                             items.append({
                                 "title": title,
                                 "artist": t.get("author") or t.get("subscribers") or rtype.capitalize(),
+                                "artistId": "",
+                                "album": "",
+                                "albumId": "",
                                 "videoId": "",
                                 "playlistId": pid if rtype != "artist" else "",
                                 "browseId": pid if rtype == "artist" else "",
                                 "resultType": rtype,
                                 "thumb": thumb,
+                                "duration": "",
+                                "_category": cat,
                             })
+                    items = self._rank_search_results(items, q, ft)
                     self._cache.set_json("search", ckey, items)
                 self._tracks = items
                 self.tracksChanged.emit()
@@ -2288,20 +2398,180 @@ class MusicBackend(QObject):
 
     @Slot(str)
     def search(self, query):
-        q = query.strip()
-        if not self._yt or not q:
+        self.search_with_filter(query, self._search_filter or "all")
+
+    @Property("QVariantMap", notify=detailChanged)
+    def artistDetail(self):
+        return self._artist_detail
+
+    @Property("QVariantMap", notify=detailChanged)
+    def albumDetail(self):
+        return self._album_detail
+
+    @Slot(str, str)
+    def open_artist(self, channel_id, fallback_name=""):
+        cid = str(channel_id or "").strip()
+        if not self._yt or not cid:
             return
         def worker():
-            self._set_status(f"Searching: {q}")
+            self._set_status("Loading artist...")
             try:
-                res = self._yt.search(q, filter="songs", limit=30)
-                items = [f for t in res if (f := self._fmt_item(t))]
-                self._tracks = items
-                self.tracksChanged.emit()
+                cached = self._cache.get_json("artist", cid, ttl=900)
+                if cached is not None:
+                    detail = cached
+                else:
+                    raw = self._yt.get_artist(cid) or {}
+                    thumbs = raw.get("thumbnails") or []
+                    thumb = thumbs[-1]["url"] if thumbs else ""
+                    name = str(raw.get("name") or fallback_name or "Artist")
+                    songs_raw = (raw.get("songs") or {}).get("results") or []
+                    top_songs = []
+                    for s in songs_raw[:15]:
+                        f = self._fmt_item(s)
+                        if f and f.get("videoId"):
+                            if not f.get("artistId"):
+                                f["artistId"] = cid
+                            top_songs.append(f)
+                    albums = []
+                    for sec_key in ("albums", "singles"):
+                        for al in ((raw.get(sec_key) or {}).get("results") or []):
+                            bid = str(al.get("browseId") or "").strip()
+                            atitle = str(al.get("title") or "").strip()
+                            athumbs = al.get("thumbnails") or []
+                            if bid and atitle:
+                                albums.append({
+                                    "title": atitle,
+                                    "browseId": bid,
+                                    "year": str(al.get("year") or ""),
+                                    "type": "Single" if sec_key == "singles" else "Album",
+                                    "thumb": athumbs[-1]["url"] if athumbs else "",
+                                })
+                    detail = {
+                        "browseId": cid,
+                        "name": name,
+                        "description": str(raw.get("description") or "").strip(),
+                        "subscribers": str(raw.get("subscribers") or "").strip(),
+                        "thumb": thumb,
+                        "topSongs": top_songs,
+                        "albums": albums,
+                    }
+                    self._cache.set_json("artist", cid, detail)
+                self._artist_detail = detail
+                self.detailChanged.emit()
+                self.artistOpened.emit(detail.get("name", fallback_name or "Artist"))
                 self._set_status("Connected")
             except Exception as e:
-                self._set_status(f"Error: {e}")
+                print(f"[LYRA] open_artist error ({cid}): {e}", flush=True)
+                self._set_status("Could not load artist")
         threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(str)
+    def open_artist_by_name(self, artist_name):
+        name = str(artist_name or "").split(",")[0].strip()
+        if not self._yt or not name or name.lower() in ("lyra", "youtube music"):
+            return
+        def worker():
+            self._set_status("Loading artist...")
+            try:
+                res = self._yt.search(name, filter="artists", limit=5) or []
+                for r in res:
+                    bid = str(r.get("browseId") or "").strip()
+                    if bid:
+                        self.open_artist(bid, str(r.get("artist") or name))
+                        return
+                self._set_status("Artist not found")
+            except Exception as e:
+                print(f"[LYRA] open_artist_by_name error ({name}): {e}", flush=True)
+                self._set_status("Could not load artist")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(str, str)
+    def open_album(self, browse_id, fallback_title=""):
+        bid = str(browse_id or "").strip()
+        if not self._yt or not bid:
+            return
+        def worker():
+            self._set_status("Loading album...")
+            try:
+                cached = self._cache.get_json("album", bid, ttl=900)
+                if cached is not None:
+                    detail = cached
+                else:
+                    raw = self._yt.get_album(bid) or {}
+                    thumbs = raw.get("thumbnails") or []
+                    thumb = thumbs[-1]["url"] if thumbs else ""
+                    title = str(raw.get("title") or fallback_title or "Album")
+                    artists_raw = raw.get("artists") or []
+                    artist_name = ", ".join(a.get("name", "") for a in artists_raw if isinstance(a, dict) and a.get("name")) or "YouTube Music"
+                    artist_id = next((str(a.get("id")) for a in artists_raw if isinstance(a, dict) and a.get("id")), "")
+                    tracks = []
+                    for t in (raw.get("tracks") or []):
+                        f = self._fmt_item(t)
+                        if f and f.get("videoId"):
+                            if not f.get("thumb"):
+                                f["thumb"] = thumb
+                            if not f.get("album"):
+                                f["album"] = title
+                            if not f.get("albumId"):
+                                f["albumId"] = bid
+                            if not f.get("artistId") and artist_id:
+                                f["artistId"] = artist_id
+                            tracks.append(f)
+                    detail = {
+                        "browseId": bid,
+                        "title": title,
+                        "artist": artist_name,
+                        "artistId": artist_id,
+                        "year": str(raw.get("year") or ""),
+                        "trackCount": str(raw.get("trackCount") or len(tracks)),
+                        "duration": str(raw.get("duration") or ""),
+                        "thumb": thumb,
+                        "tracks": tracks,
+                    }
+                    self._cache.set_json("album", bid, detail)
+                self._album_detail = detail
+                self.detailChanged.emit()
+                self.albumOpened.emit(detail.get("title", fallback_title or "Album"))
+                self._set_status("Connected")
+            except Exception as e:
+                print(f"[LYRA] open_album error ({bid}): {e}", flush=True)
+                self._set_status("Could not load album")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(str, str)
+    def open_album_by_name(self, album_name, artist_name=""):
+        aname = str(album_name or "").strip()
+        if not self._yt or not aname:
+            return
+        q = f"{aname} {str(artist_name or '').split(',')[0].strip()}".strip()
+        def worker():
+            self._set_status("Loading album...")
+            try:
+                res = self._yt.search(q, filter="albums", limit=5) or []
+                for r in res:
+                    bid = str(r.get("browseId") or "").strip()
+                    if bid:
+                        self.open_album(bid, str(r.get("title") or aname))
+                        return
+                self._set_status("Album not found")
+            except Exception as e:
+                print(f"[LYRA] open_album_by_name error ({aname}): {e}", flush=True)
+                self._set_status("Could not load album")
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot("QVariantList")
+    def play_list_shuffled(self, items):
+        if hasattr(items, "toVariant"):
+            items = items.toVariant()
+        valid = [i for i in (items or []) if isinstance(i, dict) and i.get("videoId")]
+        if not valid:
+            return
+        shuffled = list(valid)
+        random.shuffle(shuffled)
+        self._queue = shuffled
+        self._queue_index = 0
+        self.queueChanged.emit()
+        self._play_track(self._queue[0])
 
     @Slot("QVariantList", int)
     def play_list_item(self, items, idx):

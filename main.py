@@ -1698,7 +1698,7 @@ class AudioSpectrumCapture:
                 pass
 # --- End AudioSpectrumCapture ---
 
-CURRENT_VERSION = "1.7.1"
+CURRENT_VERSION = "1.7.2"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):

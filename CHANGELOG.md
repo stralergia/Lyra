@@ -1,3 +1,6 @@
+## v1.7.2
+- Removed unused legacy files (`ui/TintedIcon.qml`, `stream_proxy.py`, and `lyra-stream/`) that were unreferenced by the application, `install.sh`, and `PKGBUILD`, keeping the repository lean and clean.
+
 ## v1.7.1
 - Consolidated all 10 duplicated `Image + Rectangle + MultiEffect` rounded-cover blocks in `ui/Main.qml` into a single `RoundedCover` component backed by 2 shared root mask textures (`sharedMaskRounded`, `sharedMaskCircle`), eliminating per-card mask FBOs (~50% GPU FBO reduction on scrolling grids/lists) and removing ~178 lines of duplicate QML.
 - Gated `RoundedCover` FBO layers on `Image.Ready`, bounded `layer.textureSize` to display dimensions, and capped `Now Playing` cover decode size at `512×512` to reduce GPU VRAM usage at high UI zoom levels.

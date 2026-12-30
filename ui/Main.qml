@@ -2683,7 +2683,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.7.1"
+                                            text: "1.7.2"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }

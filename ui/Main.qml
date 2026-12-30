@@ -337,6 +337,33 @@ ApplicationWindow {
 
     property bool showQueue: true
 
+    component FastWheel: WheelHandler {
+        target: null
+        property var flickable: null
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: (event) => {
+            const fl = flickable
+                || (parent && parent.contentY !== undefined ? parent : null)
+                || (parent && parent.parent && parent.parent.contentY !== undefined ? parent.parent : null)
+            if (!fl || (event.modifiers & Qt.ControlModifier)) {
+                event.accepted = false
+                return
+            }
+            const hasPx = event.pixelDelta && (event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0)
+            const dx = hasPx ? event.pixelDelta.x : event.angleDelta.x
+            const dyRaw = hasPx ? event.pixelDelta.y : event.angleDelta.y
+            if (Math.abs(dx) > Math.abs(dyRaw) || dyRaw === 0) {
+                event.accepted = false
+                return
+            }
+            const dy = hasPx ? (dyRaw * 1.9) : (dyRaw * 0.95)
+            const minY = fl.originY
+            const maxY = Math.max(minY, minY + fl.contentHeight - fl.height)
+            fl.contentY = Math.max(minY, Math.min(maxY, fl.contentY - dy))
+            event.accepted = true
+        }
+    }
+
     function _withAlpha(hexStr, a) {
         const c = Qt.color(hexStr)
         return theme.transparency ? Qt.rgba(c.r, c.g, c.b, a) : c
@@ -631,6 +658,7 @@ Image {
                             return title !== "liked music" && pid !== "LM";
                         })
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel {}
 
                         delegate: Rectangle {
                             required property var modelData
@@ -1145,10 +1173,12 @@ Image {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
+                        cacheBuffer: 900
                         spacing: 18
                         boundsBehavior: Flickable.StopAtBounds
                         model: music.sections
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel {}
 
                         delegate: Column {
                             required property var modelData
@@ -1290,6 +1320,7 @@ Image {
                         cellWidth: Math.floor(width / cols)
                         cellHeight: isList ? 64 : (cellWidth + 32)
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel {}
 
                         delegate: Item {
                             id: plDel
@@ -1462,6 +1493,7 @@ Image {
                         background: Item {}
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                         ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                        FastWheel { flickable: settingsScroll.contentItem }
 
                         ColumnLayout {
                             id: settingsCol
@@ -2601,7 +2633,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.6.1"
+                                            text: "1.6.2"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2873,6 +2905,7 @@ Image {
                         cellWidth: Math.floor(width / cols)
                         cellHeight: isGrid ? (cellWidth + 46) : 60
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel {}
 
                         delegate: Item {
                             id: trkDel
@@ -3162,6 +3195,7 @@ Image {
                         background: Item {}
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel { flickable: albumScroll.contentItem }
 
                         ColumnLayout {
                             width: albumScroll.availableWidth
@@ -3427,6 +3461,7 @@ Image {
                         background: Item {}
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel { flickable: artistScroll.contentItem }
 
                         ColumnLayout {
                             width: artistScroll.availableWidth
@@ -3916,6 +3951,7 @@ Image {
                             highlightRangeMode: ListView.StrictlyEnforceRange
                             snapMode: ListView.NoSnap
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                            FastWheel {}
 
                             delegate: Rectangle {
                                 required property int index
@@ -3979,6 +4015,7 @@ Image {
                             contentHeight: lyricsText.implicitHeight + 16
                             boundsBehavior: Flickable.StopAtBounds
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                            FastWheel {}
 
                             Text {
                                 id: lyricsText
@@ -4004,6 +4041,7 @@ Image {
                         property int dragFromIdx: -1
                         property int dragToIdx: -1
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
+                        FastWheel {}
 
                         delegate: Rectangle {
                             id: qDel
@@ -5147,6 +5185,7 @@ Image {
                 boundsBehavior: Flickable.StopAtBounds
                 model: music.audioDevices
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                FastWheel {}
 
                 delegate: Rectangle {
                     required property var modelData

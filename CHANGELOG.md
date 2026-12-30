@@ -1,3 +1,7 @@
+## v1.6.2
+- Added native QML `FastWheel` (`WheelHandler` with `target: null` and `Flickable` `parent.parent` resolution) across all vertical scrollable views so mouse wheel and Wayland/Hyprland touchpad scrolling feel fast, smooth, and responsive without clicking first.
+- Added `cacheBuffer: 900` to the Home vertical `ListView` to eliminate delegate incubation warnings during fast scrolling.
+
 ## v1.6.1
 - Fixed `<` / `>` Back/Forward navigation so returning to previous Search, Playlist, Artist, Album, Liked Music, or Home views restores both the search input text and actual page content (leveraging `BoundedCache` for instant reloads).
 - Fixed 3 `Unable to assign [undefined] to bool` QML visibility warnings in the Artist detail view.

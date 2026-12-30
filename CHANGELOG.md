@@ -1,3 +1,9 @@
+## v1.6.3
+- Bypassed YouTube CDN open-ended HTTP Range throttling (~31 KB/s → ~6 MB/s) in `_LyraProxyHandler` by streaming bounded 2 MB upstream slices over a pooled keep-alive `requests.Session`, reducing long-track (8-hour) random seek latency from 15–20s to ~0.3–0.6s while preserving seamless mid-stream 403/expiry recovery and flat RAM usage.
+- Fixed bounded `Range` requests in `_LyraProxyHandler` so completed probes no longer trigger unnecessary `mid-stream resume` fetches.
+- Made `_play_track` / `_start_stream` check `_PROXY_CACHE` first for instant `0.00s` replay/switching and enabled background URL prefetching for the next track in queue.
+- Added a 10-second reconnect backoff to `DiscordIPC._connect` to prevent timeout log spam when Discord is temporarily unresponsive.
+
 ## v1.6.2
 - Added native QML `FastWheel` (`WheelHandler` with `target: null` and `Flickable` `parent.parent` resolution) across all vertical scrollable views so mouse wheel and Wayland/Hyprland touchpad scrolling feel fast, smooth, and responsive without clicking first.
 - Added `cacheBuffer: 900` to the Home vertical `ListView` to eliminate delegate incubation warnings during fast scrolling.

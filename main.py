@@ -573,6 +573,8 @@ class DiscordIPC:
         self._last_payload_key = None
         self._last_timestamps = None
         self._last_track_key = None
+        self._next_connect_at = 0.0
+        self._connect_backoff = 10.0
         self._rpc_lock = threading.Lock()
         self._rpc_cond = threading.Condition(self._rpc_lock)
         self._pending_rpc = None
@@ -693,6 +695,8 @@ class DiscordIPC:
     def _connect(self) -> bool:
         if self._connected and self.sock:
             return True
+        if time.monotonic() < self._next_connect_at:
+            return False
         if not self.client_id or not self.client_id.isdigit():
             if not self._warned:
                 print("[LYRA RPC] No valid Discord App ID.", flush=True)
@@ -716,6 +720,7 @@ class DiscordIPC:
                     s.settimeout(0.5)
                     self.sock = s
                     self._connected = True
+                    self._next_connect_at = 0.0
                     print(f"[LYRA RPC] Connected: {p}", flush=True)
                     return True
                 s.close()
@@ -726,6 +731,7 @@ class DiscordIPC:
                     except Exception:
                         pass
                 print(f"[LYRA RPC] {p} error: {e}", flush=True)
+        self._next_connect_at = time.monotonic() + self._connect_backoff
         return False
 
     def _send_once(self, op: int, data: dict):
@@ -1155,6 +1161,23 @@ def _proxy_cache_set(vid: str, url: str):
                 _PROXY_CACHE.pop(oldest, None)
 
 _PROXY_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+_PROXY_SESSION = None
+
+def _get_proxy_session():
+    global _PROXY_SESSION
+    if _PROXY_SESSION is not None:
+        return _PROXY_SESSION
+    with _PROXY_LOCK:
+        if _PROXY_SESSION is None:
+            import requests
+            from requests.adapters import HTTPAdapter
+            sess = requests.Session()
+            adapter = HTTPAdapter(pool_connections=4, pool_maxsize=8)
+            sess.mount("http://", adapter)
+            sess.mount("https://", adapter)
+            sess.headers.update({"User-Agent": _PROXY_UA})
+            _PROXY_SESSION = sess
+        return _PROXY_SESSION
 
 def _resolve_yt_audio_url(vid: str) -> str:
     try:
@@ -1200,6 +1223,17 @@ def _parse_range_start(range_hdr: str) -> int:
     part = range_hdr[6:].split(",", 1)[0].strip()
     start_s = part.split("-", 1)[0].strip()
     return int(start_s) if start_s.isdigit() else 0
+
+def _parse_range_bounds(range_hdr: str):
+    if not range_hdr or not range_hdr.startswith("bytes="):
+        return 0, None
+    part = range_hdr[6:].split(",", 1)[0].strip()
+    start_s, _, end_s = part.partition("-")
+    start = int(start_s.strip()) if start_s.strip().isdigit() else 0
+    end = int(end_s.strip()) if end_s.strip().isdigit() else None
+    return start, end
+
+_PROXY_UPSTREAM_CHUNK = 2 * 1024 * 1024  # 2 MB bounded chunks bypass YouTube CDN open-ended Range throttling
 
 def _serve_local_file(handler, cache_path: str):
     size = os.path.getsize(cache_path)
@@ -1309,8 +1343,10 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
             return
 
         req_range = self.headers.get("Range")
-        pos = _parse_range_start(req_range)
-        total_len = None
+        req_start, req_end_opt = _parse_range_bounds(req_range)
+        pos = req_start
+        file_size = None
+        target_end = (req_end_opt + 1) if req_end_opt is not None else None
         headers_sent = False
 
         target_url = _proxy_cache_get(vid)
@@ -1320,49 +1356,83 @@ class _LyraProxyHandler(http.server.BaseHTTPRequestHandler):
                 _proxy_cache_set(vid, target_url)
 
         if target_url:
-            for attempt in range(1, 6):
+            sess = _get_proxy_session()
+            retries = 0
+            while retries < 5:
                 try:
-                    hdrs = {"User-Agent": _PROXY_UA}
-                    if headers_sent:
-                        hdrs["Range"] = f"bytes={pos}-"
-                    elif req_range:
-                        hdrs["Range"] = req_range
+                    # Always request bounded <=2MB slices upstream so YouTube CDN serves at full speed
+                    if target_end is not None:
+                        chunk_end = min(pos + _PROXY_UPSTREAM_CHUNK - 1, target_end - 1)
+                    elif file_size is not None:
+                        chunk_end = min(pos + _PROXY_UPSTREAM_CHUNK - 1, file_size - 1)
+                    else:
+                        chunk_end = pos + _PROXY_UPSTREAM_CHUNK - 1
+                    if chunk_end < pos:
+                        return
+                    hdrs = {"Range": f"bytes={pos}-{chunk_end}"}
 
-                    req = urllib.request.Request(target_url, headers=hdrs)
-                    with urllib.request.urlopen(req, timeout=10) as resp:
+                    with sess.get(target_url, headers=hdrs, stream=True, timeout=(6, 15)) as resp:
+                        if resp.status_code >= 400:
+                            raise RuntimeError(f"HTTP Error {resp.status_code}: {resp.reason}")
+
+                        cr = resp.headers.get("Content-Range", "")
+                        if file_size is None and "/" in cr:
+                            tail = cr.rsplit("/", 1)[-1].strip()
+                            if tail.isdigit():
+                                file_size = int(tail)
+
                         if not headers_sent:
-                            self.send_response(resp.status)
-                            for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
-                                v = resp.headers.get(h)
-                                if v:
-                                    self.send_header(h, v)
-                            cr = resp.headers.get("Content-Range", "")
-                            if "/" in cr:
-                                tail = cr.rsplit("/", 1)[-1].strip()
-                                if tail.isdigit():
-                                    total_len = int(tail)
-                            elif resp.headers.get("Content-Length", "").isdigit():
-                                total_len = pos + int(resp.headers["Content-Length"])
+                            ctype = resp.headers.get("Content-Type") or "audio/mp4"
+                            if resp.status_code == 206 and file_size is not None:
+                                final_end = min(req_end_opt, file_size - 1) if req_end_opt is not None else (file_size - 1)
+                                target_end = final_end + 1
+                                client_len = max(0, target_end - req_start)
+                                if req_range:
+                                    self.send_response(206)
+                                    self.send_header("Content-Range", f"bytes {req_start}-{final_end}/{file_size}")
+                                else:
+                                    self.send_response(200)
+                                self.send_header("Content-Type", ctype)
+                                self.send_header("Accept-Ranges", "bytes")
+                                self.send_header("Content-Length", str(client_len))
+                            else:
+                                self.send_response(resp.status_code)
+                                for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+                                    v = resp.headers.get(h)
+                                    if v:
+                                        self.send_header(h, v)
+                                cl = (resp.headers.get("Content-Length") or "").strip()
+                                if cl.isdigit():
+                                    target_end = pos + int(cl)
                             self.end_headers()
                             headers_sent = True
 
-                        while True:
-                            chunk = resp.read(65536)
+                        got_bytes = 0
+                        for chunk in resp.iter_content(chunk_size=65536):
                             if not chunk:
-                                break
+                                continue
+                            if target_end is not None and pos + len(chunk) > target_end:
+                                chunk = chunk[: max(0, target_end - pos)]
+                                if not chunk:
+                                    break
                             self.wfile.write(chunk)
                             pos += len(chunk)
+                            got_bytes += len(chunk)
+                            if target_end is not None and pos >= target_end:
+                                return
 
-                        if total_len is None or pos >= total_len:
+                        if got_bytes > 0:
+                            retries = 0
+                        if target_end is None or pos >= target_end:
                             return
-                        print(f"[LYRA-PROXY] mid-stream resume {vid} at {pos}/{total_len}", flush=True)
+                        # Seamless next bounded chunk over keep-alive connection
                         continue
                 except (BrokenPipeError, ConnectionResetError):
                     return
                 except Exception as e:
-                    print(f"[LYRA-PROXY] retry {attempt} for {vid} (pos={pos}): {e}", flush=True)
-                    if attempt < 5:
-                        # Fetch a fresh URL with pytubefix before falling back to yt-dlp (0.4s)
+                    retries += 1
+                    print(f"[LYRA-PROXY] retry {retries} for {vid} (pos={pos}): {e}", flush=True)
+                    if retries < 5:
                         fresh = _resolve_yt_audio_url(vid)
                         if fresh:
                             target_url = fresh
@@ -1392,12 +1462,19 @@ def _ensure_local_proxy() -> int:
         return _PROXY_PORT
 
 def _shutdown_local_proxy():
-    global _PROXY_PORT, _PROXY_SERVER
+    global _PROXY_PORT, _PROXY_SERVER, _PROXY_SESSION
     with _PROXY_LOCK:
         srv = _PROXY_SERVER
+        sess = _PROXY_SESSION
         _PROXY_SERVER = None
         _PROXY_PORT = None
+        _PROXY_SESSION = None
         _PROXY_CACHE.clear()
+    if sess is not None:
+        try:
+            sess.close()
+        except Exception:
+            pass
     if srv is not None:
         try:
             srv.shutdown()
@@ -1409,7 +1486,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.6.2"
+CURRENT_VERSION = "1.6.3"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -2982,8 +3059,18 @@ class MusicBackend(QObject):
     def _prefetch_next_cache(self):
         if self._queue and self._queue_index + 1 < len(self._queue):
             next_vid = self._queue[self._queue_index + 1].get("videoId")
-            if next_vid and not self._get_cached_file(next_vid) and next_vid not in self._downloading:
-                threading.Thread(target=self._download_to_cache, args=(next_vid,), daemon=True).start()
+            if next_vid and not _proxy_cache_get(next_vid) and next_vid not in self._downloading:
+                def _prefetch():
+                    self._downloading.add(next_vid)
+                    try:
+                        url = _resolve_yt_audio_url(next_vid)
+                        if url:
+                            _proxy_cache_set(next_vid, url)
+                    except Exception:
+                        pass
+                    finally:
+                        self._downloading.discard(next_vid)
+                threading.Thread(target=_prefetch, daemon=True).start()
 
     def _play_track(self, track):
         self._current = dict(track)
@@ -3012,6 +3099,12 @@ class MusicBackend(QObject):
                     pass
 
         def _start_stream():
+            cached_url = _proxy_cache_get(vid)
+            if cached_url:
+                print(f"[LYRA] Stream URL cache hit (0.00s): {vid}", flush=True)
+                _port = _ensure_local_proxy()
+                self._playUrlSig.emit(f"http://127.0.0.1:{_port}/stream?vid={vid}")
+                return
             print(f"[LYRA] Resolving stream URL: {vid}", flush=True)
             t_fast = time.time()
             try:

@@ -1,3 +1,8 @@
+## v1.7.0
+- Added real-time **PipeWire / PulseAudio Live Audio Spectrum** (`AudioSpectrumCapture`) for the **Equalizer** progress bar: low-CPU 16 kHz mono 512-point Hann FFT (`~0.16%` CPU with `numpy`, zero-dependency pure-Python radix-2 FFT fallback) across 32 logarithmic bands with fast AGC, transient beat-spike boost, and active-span band mapping.
+- Automatic zero-idle lifecycle: capture (`parec --device=@DEFAULT_MONITOR@`) runs only when **Equalizer** is selected, playback is active, and the window is visible — cleanly terminating with 0% CPU when paused, minimized to tray, switched to Wave/Line, or on exit.
+- Added **Settings → Playback → Live Audio Spectrum** toggle persisted in `~/.config/lyra/settings.json` (`live_spectrum`).
+
 ## v1.6.3
 - Bypassed YouTube CDN open-ended HTTP Range throttling (~31 KB/s → ~6 MB/s) in `_LyraProxyHandler` by streaming bounded 2 MB upstream slices over a pooled keep-alive `requests.Session`, reducing long-track (8-hour) random seek latency from 15–20s to ~0.3–0.6s while preserving seamless mid-stream 403/expiry recovery and flat RAM usage.
 - Fixed bounded `Range` requests in `_LyraProxyHandler` so completed probes no longer trigger unnecessary `mid-stream resume` fetches.

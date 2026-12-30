@@ -232,6 +232,7 @@ ApplicationWindow {
     property bool showHomeSections: true
     property bool showSettings: false
     property string progressStyle: music.progressStyle // "wave" | "line" | "bars" (Equalizer)
+    onVisibleChanged: music.set_window_visible(win.visible)
     property bool showPlaylists: false
     property bool showArtist: false
     property bool showAlbum: false
@@ -1571,66 +1572,125 @@ Image {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 84
+                            Layout.preferredHeight: 156
                             radius: 16
                             color: win.cSurface
 
-                            RowLayout {
+                            ColumnLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 20
                                 anchors.rightMargin: 20
-                                spacing: 16
+                                anchors.topMargin: 14
+                                anchors.bottomMargin: 14
+                                spacing: 12
 
-                                ColumnLayout {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 4
-                                    Text {
-                                        text: "Progress Bar Style"
-                                        font.pixelSize: 16
-                                        font.bold: true
-                                        color: win.cOnSurface
+                                    spacing: 16
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 4
+                                        Text {
+                                            text: "Progress Bar Style"
+                                            font.pixelSize: 16
+                                            font.bold: true
+                                            color: win.cOnSurface
+                                        }
+                                        Text {
+                                            text: "Choose between Wave, Line, or Equalizer"
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                        }
                                     }
-                                    Text {
-                                        text: "Choose between Wave, Line, or Equalizer"
-                                        font.pixelSize: 12
-                                        color: win.cMuted
+
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        spacing: 8
+                                        Repeater {
+                                            model: [
+                                                { key: "wave", label: "Wave" },
+                                                { key: "line", label: "Line" },
+                                                { key: "bars", label: "Equalizer" }
+                                            ]
+                                            delegate: Rectangle {
+                                                readonly property bool active: win.progressStyle === modelData.key
+                                                Layout.preferredHeight: 34
+                                                Layout.preferredWidth: modeLabel.implicitWidth + 24
+                                                radius: 17
+                                                color: active ? win.cPrimary : (modeMa.containsMouse ? win.cSurfaceHigh : "transparent")
+                                                border.width: 1
+                                                border.color: active ? win.cPrimary : win.cSurfaceHigh
+                                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                                Text {
+                                                    id: modeLabel
+                                                    anchors.centerIn: parent
+                                                    text: modelData.label
+                                                    font.pixelSize: 12
+                                                    font.bold: active
+                                                    color: active ? win.cOnPrimary : win.cOnSurface
+                                                }
+                                                MouseArea {
+                                                    id: modeMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: music.set_progress_style(modelData.key)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    spacing: 8
-                                    Repeater {
-                                        model: [
-                                            { key: "wave", label: "Wave" },
-                                            { key: "line", label: "Line" },
-                                            { key: "bars", label: "Equalizer" }
-                                        ]
-                                        delegate: Rectangle {
-                                            readonly property bool active: win.progressStyle === modelData.key
-                                            Layout.preferredHeight: 34
-                                            Layout.preferredWidth: modeLabel.implicitWidth + 24
-                                            radius: 17
-                                            color: active ? win.cPrimary : (modeMa.containsMouse ? win.cSurfaceHigh : "transparent")
-                                            border.width: 1
-                                            border.color: active ? win.cPrimary : win.cSurfaceHigh
-                                            Behavior on color { ColorAnimation { duration: 140 } }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.08)
+                                }
 
-                                            Text {
-                                                id: modeLabel
-                                                anchors.centerIn: parent
-                                                text: modelData.label
-                                                font.pixelSize: 12
-                                                font.bold: active
-                                                color: active ? win.cOnPrimary : win.cOnSurface
-                                            }
-                                            MouseArea {
-                                                id: modeMa
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: music.set_progress_style(modelData.key)
-                                            }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 16
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text {
+                                            text: "Live Audio Spectrum"
+                                            font.pixelSize: 15
+                                            font.bold: true
+                                            color: win.cOnSurface
+                                        }
+                                        Text {
+                                            text: "Sync Equalizer bars to real-time PipeWire audio (auto-pauses when idle)"
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 46
+                                        Layout.preferredHeight: 26
+                                        radius: 13
+                                        color: music.liveSpectrumEnabled ? win.cPrimary : win.cSurfaceHigh
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                                        Rectangle {
+                                            width: 20
+                                            height: 20
+                                            radius: 10
+                                            y: 3
+                                            x: music.liveSpectrumEnabled ? 23 : 3
+                                            color: music.liveSpectrumEnabled ? win.cOnPrimary : win.cMuted
+                                            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: music.set_live_spectrum_enabled(!music.liveSpectrumEnabled)
                                         }
                                     }
                                 }
@@ -2633,7 +2693,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.6.3"
+                                            text: "1.7.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -4396,11 +4456,12 @@ Image {
                                 readonly property real totalW: barCount * barW + (barCount - 1) * gap
                                 readonly property real offsetX: (width - totalW) * 0.5
                                 readonly property real activeX: width * Math.max(0, Math.min(1, waveCanvas.p))
-                                readonly property real maxH: Math.max(12, height - 4)
+                                readonly property int passedCount: Math.max(1, Math.min(barCount, Math.floor((activeX - offsetX) / stepX) + 1))
+                                readonly property real maxH: Math.max(14, height - 2)
 
                                 Timer {
                                     interval: 80
-                                    running: barsCanvas.visible && music.isPlaying
+                                    running: barsCanvas.visible && music.isPlaying && !music.spectrumActive
                                     repeat: true
                                     onTriggered: barsCanvas.barPhase += 0.34
                                 }
@@ -4412,6 +4473,17 @@ Image {
                                         readonly property real bx: barsCanvas.offsetX + index * barsCanvas.stepX
                                         readonly property bool passed: (bx + width * 0.5) <= barsCanvas.activeX
                                         readonly property real eqEnergy: {
+                                            if (music.spectrumActive && music.spectrumBands && music.spectrumBands.length > 0) {
+                                                const bands = music.spectrumBands
+                                                const n = bands.length
+                                                const span = Math.max(1, barsCanvas.passedCount - 1)
+                                                const pos = (barsCanvas.passedCount > 1) ? Math.min(n - 1, index * (n - 1) / span) : 0
+                                                const i0 = Math.floor(pos)
+                                                const i1 = Math.min(n - 1, i0 + 1)
+                                                const frac = pos - i0
+                                                const v = Number(bands[i0] || 0) * (1 - frac) + Number(bands[i1] || 0) * frac
+                                                return 0.12 + 0.88 * Math.max(0, Math.min(1, v))
+                                            }
                                             const ph = barsCanvas.barPhase
                                             const w1 = 0.5 + 0.5 * Math.sin(ph * 1.15 + index * 0.55)
                                             const w2 = 0.5 + 0.5 * Math.sin(ph * 2.05 - index * 0.92 + 1.4)
@@ -4420,19 +4492,19 @@ Image {
                                         }
                                         x: bx
                                         anchors.bottom: parent.bottom
-                                        anchors.bottomMargin: 2
+                                        anchors.bottomMargin: 1
                                         width: barsCanvas.barW
                                         height: {
-                                            if (!passed) return 4.0
-                                            if (!music.isPlaying) return Math.max(4.0, barsCanvas.maxH * 0.22)
-                                            return Math.max(4.0, barsCanvas.maxH * eqEnergy)
+                                            if (!passed) return 3.0
+                                            if (!music.isPlaying) return Math.max(4.0, barsCanvas.maxH * 0.20)
+                                            return Math.max(3.5, barsCanvas.maxH * eqEnergy)
                                         }
                                         radius: 2
                                         color: {
                                             const c = passed ? waveCanvas.colActive : waveCanvas.colTrack
                                             return Qt.rgba(c.r, c.g, c.b, passed ? 0.95 : 0.32)
                                         }
-                                        Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutQuad } }
+                                        Behavior on height { NumberAnimation { duration: music.spectrumActive ? 42 : 110; easing.type: Easing.OutQuad } }
                                     }
                                 }
                             }

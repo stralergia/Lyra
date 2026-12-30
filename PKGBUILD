@@ -33,7 +33,7 @@ package() {
     cd "$srcdir/$pkgname"
 
     install -dm755 "$pkgdir/usr/lib/lyra"
-    cp -r main.py auth_webkit.py ui assets "$pkgdir/usr/lib/lyra/"
+    cp -r main.py player_qt.py auth_webkit.py theme.py discord_rpc.py mpris.py proxy.py spectrum.py ui assets "$pkgdir/usr/lib/lyra/"
 
     # /usr/bin/lyra launcher
     install -Dm755 /dev/stdin "$pkgdir/usr/bin/lyra" << 'EOF'

@@ -1,3 +1,7 @@
+## v1.8.0
+- Modularized `main.py` (4,032 → 2,538 lines) by extracting 5 self-contained subsystems with zero behavior changes: `theme.py` (`ThemeBridge`), `discord_rpc.py` (`DiscordIPC`), `mpris.py` (`try_start_mpris`), `proxy.py` (2 MB chunked keep-alive `_LyraProxyHandler`), and `spectrum.py` (`AudioSpectrumCapture`).
+- Updated `PKGBUILD` to package all Python modules (including `player_qt.py` and the 5 extracted modules).
+
 ## v1.7.2
 - Removed unused legacy files (`ui/TintedIcon.qml`, `stream_proxy.py`, and `lyra-stream/`) that were unreferenced by the application, `install.sh`, and `PKGBUILD`, keeping the repository lean and clean.
 

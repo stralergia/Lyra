@@ -59,7 +59,11 @@ lyra
 
 - `Space` — Play / Pause
 - `Left` / `Right` — Seek -5s / +5s
+- `Ctrl+Left` / `Ctrl+Right` (or `Shift+P` / `Shift+N`) — Previous / Next track
 - `Up` / `Down` — Volume +5% / -5%
+- `M` — Mute / Unmute
+- `L` — Like / Unlike current track
+- `Ctrl+K` or `/` — Focus search
 - `Ctrl +` / `Ctrl -` / `Ctrl 0` — Zoom in / Zoom out / Reset zoom
 
 ---

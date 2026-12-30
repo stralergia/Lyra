@@ -1,3 +1,8 @@
+## v1.3.3
+- Expanded keyboard shortcuts: `M` (Mute/Unmute), `Ctrl+Left`/`Ctrl+Right` or `Shift+P`/`Shift+N` (Previous/Next track), `L` (Like/Unlike current track), and `Ctrl+K` or `/` (Focus search).
+- Unified mute toggle (`win.toggleMute()`) across keyboard shortcut and bottom bar volume icon without breaking the slider binding.
+- Updated Settings keyboard shortcuts list and `README.md`.
+
 ## v1.3.2
 - Added a Material 3 / Caelestia-styled confirmation dialog (`deletePlaylistDialog`) before permanently deleting a playlist (`radius: 28`, modal scrim, animated open/close, theme `error` / `errorContainer` palette, pill buttons).
 - Added a transient theme-aware status toast notification (`statusToast`) for user actions and errors.

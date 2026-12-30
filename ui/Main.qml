@@ -137,10 +137,92 @@ ApplicationWindow {
             }
         }
     }
+    property int _preMuteVolume: 70
+    function isTextFocused() {
+        const f = win.activeFocusItem
+        return !!(f && (f instanceof TextInput || f instanceof TextEdit))
+    }
+    function toggleMute() {
+        if (typeof music === "undefined" || !music) return
+        const cur = Math.round(Number(music.volume || 0))
+        if (cur > 0) {
+            win._preMuteVolume = cur
+            music.set_volume(0)
+        } else {
+            const restore = win._preMuteVolume > 0 ? win._preMuteVolume : 70
+            music.set_volume(restore)
+        }
+    }
+
     Shortcut { sequence: "Ctrl++"; onActivated: win.stepZoom(1) }
     Shortcut { sequence: "Ctrl+="; onActivated: win.stepZoom(1) }
     Shortcut { sequence: "Ctrl+-"; onActivated: win.stepZoom(-1) }
     Shortcut { sequence: "Ctrl+0"; onActivated: win.setZoom(1.0) }
+    Shortcut {
+        sequence: "M"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            win.toggleMute()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Right"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            if (typeof music !== "undefined" && music && music.next_track) music.next_track()
+        }
+    }
+    Shortcut {
+        sequence: "Shift+N"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            if (typeof music !== "undefined" && music && music.next_track) music.next_track()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Left"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            if (typeof music !== "undefined" && music && music.prev_track) music.prev_track()
+        }
+    }
+    Shortcut {
+        sequence: "Shift+P"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            if (typeof music !== "undefined" && music && music.prev_track) music.prev_track()
+        }
+    }
+    Shortcut {
+        sequence: "L"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            if (typeof music !== "undefined" && music && music.toggle_like) music.toggle_like()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+K"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            searchInput.forceActiveFocus()
+            searchInput.selectAll()
+        }
+    }
+    Shortcut {
+        sequence: "/"
+        context: Qt.ApplicationShortcut
+        onActivated: {
+            if (win.isTextFocused()) return
+            searchInput.forceActiveFocus()
+            searchInput.selectAll()
+        }
+    }
     property bool showHomeSections: true
     property bool showSettings: false
     property string progressStyle: music.progressStyle // "wave" | "line" | "bars" (Equalizer)
@@ -2244,7 +2326,11 @@ Image {
                                 }
                                 Text { text: "Space — Play / Pause"; font.pixelSize: 13; color: win.cMuted }
                                 Text { text: "Left / Right — Seek -5s / +5s"; font.pixelSize: 13; color: win.cMuted }
+                                Text { text: "Ctrl+Left / Ctrl+Right (or Shift+P / Shift+N) — Previous / Next track"; font.pixelSize: 13; color: win.cMuted }
                                 Text { text: "Up / Down — Volume +5% / -5%"; font.pixelSize: 13; color: win.cMuted }
+                                Text { text: "M — Mute / Unmute"; font.pixelSize: 13; color: win.cMuted }
+                                Text { text: "L — Like / Unlike current track"; font.pixelSize: 13; color: win.cMuted }
+                                Text { text: "Ctrl+K or / — Focus search"; font.pixelSize: 13; color: win.cMuted }
                                 Text { text: "Ctrl + / Ctrl - / Ctrl 0 — Zoom"; font.pixelSize: 13; color: win.cMuted }
                             }
                         }
@@ -2292,7 +2378,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.3.2"
+                                            text: "1.3.3"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -3796,18 +3882,7 @@ visible: !win.showLyrics
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                property real prevVol: 70
-                                onClicked: {
-                                    if (volSlider.value > 0.001) {
-                                        prevVol = volSlider.value
-                                        volSlider.value = 0
-                                        music.set_volume(0)
-                                    } else {
-                                        var v = prevVol > 0 ? prevVol : 70
-                                        volSlider.value = v
-                                        music.set_volume(Math.round(v))
-                                    }
-                                }
+                                onClicked: win.toggleMute()
                             }
                         }
                         Slider {

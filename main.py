@@ -1409,7 +1409,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.6.0"
+CURRENT_VERSION = "1.6.1"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):

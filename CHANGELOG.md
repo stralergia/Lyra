@@ -1,3 +1,7 @@
+## v1.6.1
+- Fixed `<` / `>` Back/Forward navigation so returning to previous Search, Playlist, Artist, Album, Liked Music, or Home views restores both the search input text and actual page content (leveraging `BoundedCache` for instant reloads).
+- Fixed 3 `Unable to assign [undefined] to bool` QML visibility warnings in the Artist detail view.
+
 ## v1.6.0
 - Added Material 3 / Caelestia **Artist** and **Album** detail views (`open_artist`, `open_album`, `open_artist_by_name`, `open_album_by_name`, `play_list_shuffled`) with hero cards, Top Songs, horizontal Albums & Singles shelf, and full `<` / `>` navigation history support.
 - Added 4 natural entry points: Search (`Artists` / `Albums`), right-click `trackContextMenu` (`Go to Artist` / `Go to Album`), clickable artist/album links in List view, and clickable artist name in Now Playing.

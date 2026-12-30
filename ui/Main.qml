@@ -268,18 +268,25 @@ ApplicationWindow {
         }
     }
 
-    property var navHistory: [{ tab: "Home", home: true, playlists: false, settings: false, artist: false, album: false }]
+    property var navHistory: [{ tab: "Home", home: true, playlists: false, settings: false, artist: false, album: false, type: "home", id: "", query: "", filter: "" }]
     property int navIndex: 0
     property bool _navLock: false
 
-    function pushNav(tab, home, playlists, settings, artist, album) {
+    function pushNav(tab, home, playlists, settings, artist, album, extra) {
         if (win._navLock) return
         const a = !!artist
         const al = !!album
+        const ex = extra || {}
+        const typ = ex.type || (home ? "home" : (playlists ? "playlists" : (settings ? "settings" : (a ? "artist" : (al ? "album" : (tab === "Liked Music" ? "liked" : (String(tab || "").indexOf("Search:") === 0 ? "search" : "playlist")))))))
+        const eid = String(ex.id || "")
+        const eq = String(ex.query || (typ === "search" ? String(tab || "").replace(/^Search:\s*/, "") : ""))
+        const ef = String(ex.filter || "")
         var cur = win.navHistory[win.navIndex]
-        if (cur && cur.tab === tab && cur.home === home && cur.playlists === playlists && cur.settings === settings && !!cur.artist === a && !!cur.album === al) return
+        if (cur && cur.tab === tab && cur.home === home && cur.playlists === playlists && cur.settings === settings
+            && !!cur.artist === a && !!cur.album === al && (cur.type || "") === typ
+            && (cur.id || "") === eid && (cur.query || "") === eq && (cur.filter || "") === ef) return
         var next = win.navHistory.slice(0, win.navIndex + 1)
-        next.push({ tab: tab, home: home, playlists: playlists, settings: settings, artist: a, album: al })
+        next.push({ tab: tab, home: home, playlists: playlists, settings: settings, artist: a, album: al, type: typ, id: eid, query: eq, filter: ef })
         win.navHistory = next
         win.navIndex = next.length - 1
     }
@@ -293,6 +300,24 @@ ApplicationWindow {
         win.showSettings = state.settings
         win.showArtist = !!state.artist
         win.showAlbum = !!state.album
+        const typ = state.type || ""
+        if (typ === "search" || String(state.tab || "").indexOf("Search:") === 0) {
+            const q = String(state.query || String(state.tab || "").replace(/^Search:\s*/, "")).trim()
+            if (typeof searchInput !== "undefined") searchInput.text = q
+            if (q) music.search_with_filter(q, state.filter || "all")
+        } else if (typ === "liked" || state.tab === "Liked Music") {
+            music.load_liked()
+        } else if (typ === "playlist" && state.id) {
+            music.open_playlist(state.id, state.tab)
+        } else if (typ === "artist" && state.id) {
+            music.open_artist(state.id, state.tab)
+        } else if (typ === "album" && state.id) {
+            music.open_album(state.id, state.tab)
+        } else if (typ === "playlists") {
+            music.load_playlists()
+        } else if (typ === "home") {
+            music.load_home()
+        }
         win._navLock = false
     }
 
@@ -348,7 +373,7 @@ ApplicationWindow {
             win.showArtist = false
             win.showAlbum = false
             win.activeTab = title || "Playlist"
-            win.pushNav(win.activeTab, false, false, false, false, false)
+            win.pushNav(win.activeTab, false, false, false, false, false, { type: "playlist", id: pid || "" })
         }
         function onArtistOpened(name) {
             win.showHomeSections = false
@@ -357,7 +382,8 @@ ApplicationWindow {
             win.showAlbum = false
             win.showArtist = true
             win.activeTab = name || "Artist"
-            win.pushNav(win.activeTab, false, false, false, true, false)
+            const bid = (music.artistDetail && music.artistDetail.browseId) ? music.artistDetail.browseId : ""
+            win.pushNav(win.activeTab, false, false, false, true, false, { type: "artist", id: bid })
         }
         function onAlbumOpened(title) {
             win.showHomeSections = false
@@ -366,7 +392,8 @@ ApplicationWindow {
             win.showArtist = false
             win.showAlbum = true
             win.activeTab = title || "Album"
-            win.pushNav(win.activeTab, false, false, false, false, true)
+            const bid = (music.albumDetail && music.albumDetail.browseId) ? music.albumDetail.browseId : ""
+            win.pushNav(win.activeTab, false, false, false, false, true, { type: "album", id: bid })
         }
     }
 
@@ -755,15 +782,16 @@ Image {
                                     verticalAlignment: TextInput.AlignVCenter
                                     clip: true
                                     onAccepted: {
-                                        if (text.trim().length > 0) {
-                                            win.activeTab = "Search: " + text
+                                        const q = text.trim()
+                                        if (q.length > 0) {
+                                            win.activeTab = "Search: " + q
                                             win.showSettings = false
                                             win.showPlaylists = false
                                             win.showHomeSections = false
                                             win.showArtist = false
                                             win.showAlbum = false
-                                            win.pushNav(win.activeTab, false, false, false, false, false)
-                                            music.search(text)
+                                            win.pushNav(win.activeTab, false, false, false, false, false, { type: "search", query: q, filter: music.searchFilter || "all" })
+                                            music.search(q)
                                         }
                                     }
                                     Text {
@@ -2573,7 +2601,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.6.0"
+                                            text: "1.6.1"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -3531,7 +3559,7 @@ Image {
 
                             // Top Songs
                             Text {
-                                visible: music.artistDetail && music.artistDetail.topSongs && music.artistDetail.topSongs.length > 0
+                                visible: !!(music.artistDetail && music.artistDetail.topSongs && music.artistDetail.topSongs.length > 0)
                                 text: "Top Songs"
                                 font.pixelSize: 17
                                 font.bold: true
@@ -3628,7 +3656,7 @@ Image {
 
                             // Albums & Singles (Horizontal Shelf)
                             Text {
-                                visible: music.artistDetail && music.artistDetail.albums && music.artistDetail.albums.length > 0
+                                visible: !!(music.artistDetail && music.artistDetail.albums && music.artistDetail.albums.length > 0)
                                 text: "Albums & Singles"
                                 font.pixelSize: 17
                                 font.bold: true
@@ -3637,7 +3665,7 @@ Image {
                             }
 
                             ListView {
-                                visible: music.artistDetail && music.artistDetail.albums && music.artistDetail.albums.length > 0
+                                visible: !!(music.artistDetail && music.artistDetail.albums && music.artistDetail.albums.length > 0)
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 184
                                 orientation: ListView.Horizontal

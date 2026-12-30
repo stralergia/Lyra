@@ -1107,7 +1107,7 @@ Image {
                                                 visible: false
                                                 layer.enabled: true
                                                 anchors.fill: parent
-                                                source: modelData.thumb
+                                                source: modelData.thumb || ""
                                                 sourceSize: Qt.size(160, 160)
                                                 fillMode: Image.PreserveAspectCrop
                                                 asynchronous: true
@@ -1169,8 +1169,15 @@ Image {
                                         id: hma
                                         anchors.fill: parent
                                         hoverEnabled: true
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: music.play_list_item(hList.model, index)
+                                        onClicked: (mouse) => {
+                                            if (mouse.button === Qt.RightButton) {
+                                                trackContextMenu.openFor(modelData, hma, mouse.x, mouse.y)
+                                            } else {
+                                                music.play_list_item(hList.model, index)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2378,7 +2385,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.3.3"
+                                            text: "1.4.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2553,7 +2560,7 @@ Image {
                                                 visible: false
                                                 layer.enabled: true
                                                 anchors.fill: parent
-                                                source: trkDel.modelData.thumb
+                                                source: trkDel.modelData.thumb || ""
                                                 sourceSize: Qt.size(128, 128)
                                                 fillMode: Image.PreserveAspectCrop
                                                 asynchronous: true
@@ -2645,7 +2652,7 @@ Image {
                                                 visible: false
                                                 layer.enabled: true
                                                 anchors.fill: parent
-                                                source: trkDel.modelData.thumb
+                                                source: trkDel.modelData.thumb || ""
                                                 sourceSize: Qt.size(220, 220)
                                                 fillMode: Image.PreserveAspectCrop
                                                 asynchronous: true
@@ -2703,8 +2710,15 @@ Image {
                                     id: tma
                                     anchors.fill: parent
                                     hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: music.play_index(trkDel.index)
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            trackContextMenu.openFor(trkDel.modelData, tma, mouse.x, mouse.y)
+                                        } else {
+                                            music.play_index(trkDel.index)
+                                        }
+                                    }
                                 }
 
                                 Rectangle {
@@ -2846,11 +2860,38 @@ Image {
                         color: win.cSurfaceHigh
                     }
 
-                    Text {
-                        text: win.showLyrics ? "Lyrics" : "Up Next"
-                        font.pixelSize: 13
-                        font.bold: true
-                        color: win.cOnSurface
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text {
+                            text: win.showLyrics ? "Lyrics" : "Up Next"
+                            font.pixelSize: 13
+                            font.bold: true
+                            color: win.cOnSurface
+                            Layout.fillWidth: true
+                        }
+                        Rectangle {
+                            visible: !win.showLyrics && music.queue.length > 1
+                            Layout.preferredWidth: clearQLbl.implicitWidth + 16
+                            Layout.preferredHeight: 22
+                            radius: 11
+                            color: clearQMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Text {
+                                id: clearQLbl
+                                anchors.centerIn: parent
+                                text: "Clear"
+                                font.pixelSize: 11
+                                color: clearQMa.containsMouse ? win.cOnSurface : win.cMuted
+                            }
+                            MouseArea {
+                                id: clearQMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: music.clear_queue()
+                            }
+                        }
                     }
 
                     Item {
@@ -2974,17 +3015,36 @@ Image {
                         clip: true
                         spacing: 4
                         boundsBehavior: Flickable.StopAtBounds
-visible: !win.showLyrics
+                        visible: !win.showLyrics
                         model: music.queue
+                        property int dragFromIdx: -1
+                        property int dragToIdx: -1
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
                         delegate: Rectangle {
+                            id: qDel
                             required property var modelData
                             required property int index
                             width: qList.width
                             height: 46
                             radius: 10
+                            readonly property bool isBeingDragged: qList.dragFromIdx === index
+                            readonly property bool isDropTarget: qList.dragFromIdx !== -1 && qList.dragToIdx === index && qList.dragFromIdx !== index
+                            opacity: isBeingDragged ? 0.55 : 1.0
                             color: index === music.queueIndex ? win.cPrimaryCont : (qma.containsMouse ? win.cSurfaceHigh : "transparent")
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                            Rectangle {
+                                visible: qDel.isDropTarget
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: qList.dragFromIdx > index ? parent.top : undefined
+                                anchors.bottom: qList.dragFromIdx < index ? parent.bottom : undefined
+                                height: 2
+                                radius: 1
+                                color: win.cPrimary
+                                z: 5
+                            }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -3001,7 +3061,7 @@ visible: !win.showLyrics
                                         visible: false
                                         layer.enabled: true
                                         anchors.fill: parent
-                                        source: modelData.thumb
+                                        source: modelData.thumb || ""
                                         sourceSize: Qt.size(96, 96)
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
@@ -3066,8 +3126,75 @@ visible: !win.showLyrics
                                 id: qma
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: music.play_queue_index(index)
+                                preventStealing: dragging
+                                property real pressY: 0
+                                property bool dragging: false
+                                cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                onPressed: (mouse) => {
+                                    pressY = mouse.y
+                                    dragging = false
+                                }
+                                onPositionChanged: (mouse) => {
+                                    if (!(mouse.buttons & Qt.LeftButton)) return
+                                    if (!dragging && Math.abs(mouse.y - pressY) > 6) {
+                                        dragging = true
+                                        qList.dragFromIdx = index
+                                        qList.dragToIdx = index
+                                    }
+                                    if (dragging) {
+                                        const pt = qma.mapToItem(qList, mouse.x, mouse.y)
+                                        const step = 50
+                                        const target = Math.max(0, Math.min(qList.count - 1, Math.floor((pt.y + qList.contentY) / step)))
+                                        qList.dragToIdx = target
+                                    }
+                                }
+                                onReleased: {
+                                    if (dragging) {
+                                        const fromI = qList.dragFromIdx
+                                        const toI = qList.dragToIdx
+                                        qList.dragFromIdx = -1
+                                        qList.dragToIdx = -1
+                                        dragging = false
+                                        if (fromI !== -1 && toI !== -1 && fromI !== toI) {
+                                            music.move_queue_item(fromI, toI)
+                                        }
+                                    } else {
+                                        music.play_queue_index(index)
+                                    }
+                                }
+                                onCanceled: {
+                                    qList.dragFromIdx = -1
+                                    qList.dragToIdx = -1
+                                    dragging = false
+                                }
+                            }
+
+                            Rectangle {
+                                visible: (qma.containsMouse || qRmMa.containsMouse) && index !== music.queueIndex
+                                width: 22
+                                height: 22
+                                radius: 11
+                                z: 2
+                                anchors.right: parent.right
+                                anchors.rightMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: qRmMa.containsMouse ? win.cPrimaryCont : win.cSurfaceHigh
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✕"
+                                    font.pixelSize: 10
+                                    color: qRmMa.containsMouse ? win.cOnSurface : win.cMuted
+                                }
+                                MouseArea {
+                                    id: qRmMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (mouse) => {
+                                        mouse.accepted = true
+                                        music.remove_from_queue(index)
+                                    }
+                                }
                             }
                         }
                     }
@@ -3558,12 +3685,11 @@ visible: !win.showLyrics
                         spacing: 10
                         // VOLUME (Vector)
 
-                        // Output Device Selector (Material You minimal popup)
+                        // Output Device Selector (Material 3 dialog trigger)
                         Item {
                             id: audioDevBtn
                             width: 24
                             height: 24
-                            z: audioDevicePopup.isOpen ? 999 : 0
 
                             function isHeadphoneName(name) {
                                 const n = (name || "").toLowerCase()
@@ -3597,15 +3723,14 @@ visible: !win.showLyrics
                             Rectangle {
                                 anchors.fill: parent
                                 radius: parent.width / 2
-                                color: audioDevicePopup.visible
+                                color: audioDeviceDialog.opened
                                     ? Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.16)
-                                    : (devBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                    : (devBtnMouse.containsMouse ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.08) : "transparent")
+                                Behavior on color { ColorAnimation { duration: 140 } }
                             }
 
                             Item {
                                 anchors.centerIn: parent
-                                anchors.verticalCenterOffset: 0
                                 width: 18
                                 height: 18
                                 Image {
@@ -3613,7 +3738,7 @@ visible: !win.showLyrics
                                     sourceSize: Qt.size(54, 54)
                                     smooth: true
                                     mipmap: true
-                                    property color c: (audioDevicePopup.visible || music.currentAudioDeviceId !== "") ? win.cPrimary : win.cMuted
+                                    property color c: (audioDeviceDialog.opened || music.currentAudioDeviceId !== "") ? win.cPrimary : win.cMuted
                                     source: audioDevBtn.activeIsHeadphone
                                         ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>')
                                         : "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>')
@@ -3625,230 +3750,11 @@ visible: !win.showLyrics
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: audioDevicePopup.isOpen ? audioDevicePopup.close() : audioDevicePopup.open()
-                            }
-
-                            Item {
-                                id: audioPopupOverlay
-                                parent: win.contentItem
-                                anchors.fill: parent
-                                z: 9999
-                                visible: audioDevicePopup.isOpen
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    acceptedButtons: Qt.AllButtons
-                                    onClicked: audioDevicePopup.close()
-                                }
-                            }
-
-                            Rectangle {
-                                id: audioDevicePopup
-                                parent: win.contentItem
-                                visible: opacity > 0
-                                opacity: 0
-                                width: 280
-                                height: audioPopupCol.implicitHeight + 20
-                                radius: 20
-                                z: 10000
-                                x: 0
-                                y: 0
-                                color: (win._themeRev, theme.col("surfaceContainerHigh", theme.col("surfaceContainer", "#252525")))
-                                border.width: 1
-                                border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
-                                transformOrigin: Item.BottomLeft
-                                scale: opacity > 0 ? 1.0 : 0.94
-
-                                property bool isOpen: false
-                                function open() {
-                                    isOpen = true
-                                    opacity = 1
-                                    const btnCenter = audioDevBtn.mapToItem(win.contentItem, audioDevBtn.width / 2, audioDevBtn.height / 2)
-                                    const badgeCenter = popupBadge.mapToItem(audioDevicePopup, popupBadge.width / 2, popupBadge.height / 2)
-                                    x = Math.round(btnCenter.x - badgeCenter.x)
-                                    y = Math.round(btnCenter.y - badgeCenter.y)
-                                }
-                                function close() { isOpen = false; opacity = 0 }
-
-                                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                                Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-
-                                // Block click-through on empty card space while staying behind child items
-                                MouseArea {
-                                    anchors.fill: parent
-                                    z: -1
-                                    acceptedButtons: Qt.AllButtons
-                                    onClicked: {}
-                                }
-
-                                ColumnLayout {
-                                    id: audioPopupCol
-                                    anchors.top: parent.top
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.margins: 10
-                                    spacing: 6
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 3
-
-                                        Repeater {
-                                            model: music.audioDevices
-                                            delegate: Rectangle {
-                                                Layout.fillWidth: true
-                                                implicitHeight: 40
-                                                radius: 12
-                                                readonly property bool isActive: music.currentAudioDeviceId === modelData.id
-                                                readonly property bool rowIsHeadphone: audioDevBtn.isHeadphoneName(modelData.name)
-                                                readonly property string cleanName: (modelData.name || "").replace(" (Default)", "")
-                                                readonly property bool isSysDef: modelData.id === ""
-                                                readonly property bool isDefHint: (modelData.name || "").indexOf("(Default)") !== -1
-
-                                                color: isActive
-                                                    ? Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.18)
-                                                    : (devMouse.containsMouse ? Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.06) : "transparent")
-                                                Behavior on color { ColorAnimation { duration: 100 } }
-
-                                                RowLayout {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 6
-                                                    anchors.rightMargin: 10
-                                                    spacing: 8
-
-                                                    Item {
-                                                        Layout.preferredWidth: 30
-                                                        Layout.preferredHeight: 30
-                                                        Layout.alignment: Qt.AlignVCenter
-                                                        Image {
-                                                            anchors.centerIn: parent
-                                                            width: 22
-                                                            height: 22
-                                                            fillMode: Image.PreserveAspectFit
-                                                            sourceSize: Qt.size(66, 66)
-                                                            smooth: true
-                                                            mipmap: true
-                                                            property color ic: isActive ? win.cPrimary : win.cMuted
-                                                            source: isSysDef
-                                                                ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ic + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>')
-                                                                : (rowIsHeadphone
-                                                                    ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ic + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>')
-                                                                    : "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ic + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>'))
-                                                        }
-                                                    }
-
-                                                    ColumnLayout {
-                                                        Layout.fillWidth: true
-                                                        spacing: 0
-                                                        Text {
-                                                            Layout.fillWidth: true
-                                                            text: cleanName
-                                                            font.pixelSize: 12
-                                                            font.bold: isActive
-                                                            color: isActive ? win.cPrimary : win.cOnSurface
-                                                            elide: Text.ElideRight
-                                                        }
-                                                        Text {
-                                                            visible: isDefHint && !isSysDef
-                                                            text: "System default"
-                                                            font.pixelSize: 10
-                                                            color: win.cMuted
-                                                        }
-                                                    }
-
-                                                    Rectangle {
-                                                        visible: isActive
-                                                        width: 16
-                                                        height: 16
-                                                        radius: 8
-                                                        color: win.cPrimary
-                                                        Text {
-                                                            anchors.centerIn: parent
-                                                            text: "✓"
-                                                            font.pixelSize: 10
-                                                            font.bold: true
-                                                            color: win.cBg
-                                                        }
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: devMouse
-                                                    anchors.fill: parent
-                                                    z: 10
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        music.setAudioDevice(modelData.id)
-                                                        audioDevicePopup.close()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: 8
-                                        Layout.rightMargin: 8
-                                        Layout.topMargin: 4
-                                        Layout.bottomMargin: 4
-                                        implicitHeight: 1
-                                        color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: 6
-                                        Layout.rightMargin: 6
-                                        Layout.topMargin: 2
-                                        spacing: 8
-
-                                        Rectangle {
-                                            id: popupBadge
-                                            Layout.preferredWidth: 36
-                                            Layout.preferredHeight: 36
-                                            Layout.alignment: Qt.AlignVCenter
-                                            radius: 18
-                                            color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.16)
-                                            Item {
-                                                anchors.centerIn: parent
-                                                width: 24
-                                                height: 24
-                                                Image {
-                                                    anchors.fill: parent
-                                                    sourceSize: Qt.size(72, 72)
-                                                    smooth: true
-                                                    mipmap: true
-                                                    source: audioDevBtn.activeIsHeadphone
-                                                        ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + win.cPrimary + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>')
-                                                        : "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + win.cPrimary + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>')
-                                                }
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: audioDevicePopup.close()
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 0
-                                            Text {
-                                                text: "Audio Output"
-                                                font.pixelSize: 12
-                                                font.bold: true
-                                                color: win.cOnSurface
-                                            }
-                                            Text {
-                                                text: audioDevBtn.activeDeviceName().replace(" (Default)", "")
-                                                font.pixelSize: 10
-                                                color: win.cMuted
-                                                elide: Text.ElideRight
-                                                Layout.fillWidth: true
-                                            }
-                                        }
+                                onClicked: {
+                                    if (audioDeviceDialog.opened || audioDeviceDialog.visible) {
+                                        audioDeviceDialog.close()
+                                    } else if (Date.now() - audioDeviceDialog.lastClosedMs > 300) {
+                                        audioDeviceDialog.openAnchored(audioDevBtn)
                                     }
                                 }
                             }
@@ -4024,45 +3930,88 @@ visible: !win.showLyrics
         id: playlistDialog
         modal: true
         focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         anchors.centerIn: Overlay.overlay
         width: 360
-        padding: 18
+        padding: 24
         property string mode: "create"
         property string targetId: ""
 
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.36)
+        }
+
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 130; easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: 130; easing.type: Easing.InCubic }
+            }
+        }
+
         background: Rectangle {
-            color: win.cSurfaceHigh
-            radius: 14
+            color: win.cBg
+            radius: 28
             border.width: 1
-            border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.14)
+            border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
         }
 
         ColumnLayout {
             width: parent.width
-            spacing: 12
+            spacing: 14
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
+                radius: 22
+                color: win.cPrimaryCont
+                Image {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    sourceSize: Qt.size(60, 60)
+                    smooth: true
+                    mipmap: true
+                    property color c: win.cOnPrimaryCont
+                    source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+                        '<path d="M4 6h12M4 12h12M4 18h8M19 13v6M16 16h6" stroke="' + c + '" stroke-width="1.9" stroke-linecap="round"/>' +
+                        '</svg>'
+                    )
+                }
+            }
 
             Text {
-                text: playlistDialog.mode === "create" ? "New Playlist" : "Rename Playlist"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: playlistDialog.mode === "create" ? "New playlist" : "Rename playlist"
                 color: win.cOnSurface
-                font.pixelSize: 16
-                font.bold: true
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 38
-                radius: 8
+                Layout.preferredHeight: 42
+                radius: 14
                 color: win.cSurface
-                border.width: 1
-                border.color: win.cPrimary
+                border.width: 1.5
+                border.color: playlistTitleInput.activeFocus ? win.cPrimary : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.12)
 
                 TextInput {
                     id: playlistTitleInput
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
                     verticalAlignment: TextInput.AlignVCenter
                     color: win.cOnSurface
+                    font.pixelSize: 13
                     selectByMouse: true
                     onAccepted: playlistSaveArea.clicked(null)
                 }
@@ -4070,24 +4019,33 @@ visible: !win.showLyrics
 
             RowLayout {
                 Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
+                Layout.topMargin: 4
+                spacing: 10
                 Rectangle {
-                    width: 82; height: 32; radius: 8
-                    color: "transparent"
-                    Text { anchors.centerIn: parent; text: "Cancel"; color: win.cMuted }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: playlistDialog.close() }
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    radius: 19
+                    color: plCancelMa.containsMouse ? win.cSurfaceHigh : win.cSurface
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Text { anchors.centerIn: parent; text: "Cancel"; color: win.cOnSurface; font.pixelSize: 13; font.weight: Font.Medium }
+                    MouseArea { id: plCancelMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: playlistDialog.close() }
                 }
                 Rectangle {
                     id: playlistSaveBtn
-                    width: 86; height: 32; radius: 8
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    radius: 19
                     color: win.cPrimary
-                    Text { anchors.centerIn: parent; text: "Save"; color: win.cOnPrimary; font.bold: true }
+                    opacity: playlistSaveArea.containsMouse ? 0.90 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    Text { anchors.centerIn: parent; text: "Save"; color: win.cOnPrimary; font.pixelSize: 13; font.weight: Font.DemiBold }
                     MouseArea {
                         id: playlistSaveArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            var val = playlistTitleInput.text.trim();
+                            const val = playlistTitleInput.text.trim();
                             if (!val) return;
                             if (playlistDialog.mode === "create") {
                                 music.create_playlist(val, "");
@@ -4096,6 +4054,351 @@ visible: !win.showLyrics
                             }
                             playlistDialog.close();
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Material 3 Anchored Audio Output Device popup (opens right above the button)
+    Popup {
+        id: audioDeviceDialog
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        parent: Overlay.overlay
+        width: 310
+        padding: 16
+        transformOrigin: Item.BottomRight
+        property double lastClosedMs: 0
+        onAboutToHide: lastClosedMs = Date.now()
+        onClosed: lastClosedMs = Date.now()
+
+        function openAnchored(anchorItem) {
+            const ovW = Overlay.overlay ? Overlay.overlay.width : win.width
+            const ovH = Overlay.overlay ? Overlay.overlay.height : win.height
+            const pt = anchorItem.mapToItem(Overlay.overlay, 0, 0)
+            const listRows = Math.min(5, Math.max(1, music.audioDevices ? music.audioDevices.length : 1))
+            const estH = 62 + listRows * 50 + 32
+            const targetX = pt.x + anchorItem.width - width + 24
+            const targetY = pt.y - estH - 12
+            x = Math.max(12, Math.min(Math.max(12, ovW - width - 12), Math.round(targetX)))
+            y = Math.max(12, Math.min(Math.max(12, ovH - estH - 12), Math.round(targetY)))
+            open()
+        }
+
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 150; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: 150; easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 110; easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: 110; easing.type: Easing.InCubic }
+            }
+        }
+
+        background: Rectangle {
+            color: Qt.rgba(win.cBg.r, win.cBg.g, win.cBg.b, 0.97)
+            radius: 22
+            border.width: 1
+            border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.12)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Rectangle {
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+                    radius: 17
+                    color: win.cPrimaryCont
+                    Image {
+                        anchors.centerIn: parent
+                        width: 18
+                        height: 18
+                        sourceSize: Qt.size(54, 54)
+                        smooth: true
+                        mipmap: true
+                        property color c: win.cOnPrimaryCont
+                        source: audioDevBtn.activeIsHeadphone
+                            ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>')
+                            : "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>')
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Audio Output"
+                        color: win.cOnSurface
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: audioDevBtn.activeDeviceName().replace(" (Default)", "")
+                        color: win.cMuted
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            ListView {
+                id: audioDeviceList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(240, Math.max(46, (music.audioDevices ? music.audioDevices.length : 1) * 48))
+                clip: true
+                spacing: 4
+                boundsBehavior: Flickable.StopAtBounds
+                model: music.audioDevices
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                delegate: Rectangle {
+                    required property var modelData
+                    width: audioDeviceList.width
+                    height: 44
+                    radius: 14
+                    readonly property bool isActive: music.currentAudioDeviceId === modelData.id
+                    readonly property bool rowIsHeadphone: audioDevBtn.isHeadphoneName(modelData.name)
+                    readonly property string cleanName: (modelData.name || "").replace(" (Default)", "")
+                    readonly property bool isSysDef: modelData.id === ""
+                    readonly property bool isDefHint: (modelData.name || "").indexOf("(Default)") !== -1
+
+                    color: isActive
+                        ? win.cPrimaryCont
+                        : (devRowMa.containsMouse ? win.cSurfaceHigh : win.cSurface)
+                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 10
+
+                        Image {
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
+                            sourceSize: Qt.size(54, 54)
+                            smooth: true
+                            mipmap: true
+                            property color ic: isActive ? win.cOnPrimaryCont : win.cMuted
+                            source: isSysDef
+                                ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ic + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>')
+                                : (rowIsHeadphone
+                                    ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ic + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>')
+                                    : "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + ic + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>'))
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Text {
+                                Layout.fillWidth: true
+                                text: cleanName
+                                font.pixelSize: 12
+                                font.weight: isActive ? Font.DemiBold : Font.Normal
+                                color: isActive ? win.cOnPrimaryCont : win.cOnSurface
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                visible: isDefHint && !isSysDef
+                                text: "System default"
+                                font.pixelSize: 10
+                                color: isActive ? win.cOnPrimaryCont : win.cMuted
+                                opacity: 0.8
+                            }
+                        }
+
+                        Rectangle {
+                            visible: isActive
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
+                            radius: 9
+                            color: win.cPrimary
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✓"
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: win.cOnPrimary
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: devRowMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            music.setAudioDevice(modelData.id)
+                            audioDeviceDialog.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Material 3 Track Context Menu (Right-click on Liked Music / Playlist / Search)
+    Popup {
+        id: trackContextMenu
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        parent: Overlay.overlay
+        width: 224
+        padding: 6
+        property var targetTrack: null
+
+        function openFor(track, item, mx, my) {
+            if (!track || !track.videoId) return
+            targetTrack = track
+            const pt = item.mapToItem(Overlay.overlay, mx, my)
+            const maxX = Math.max(8, (Overlay.overlay ? Overlay.overlay.width : win.width) - width - 8)
+            const estH = 160
+            const maxY = Math.max(8, (Overlay.overlay ? Overlay.overlay.height : win.height) - estH - 8)
+            x = Math.max(8, Math.min(maxX, Math.round(pt.x)))
+            y = Math.max(8, Math.min(maxY, Math.round(pt.y)))
+            open()
+        }
+
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 130; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: 130; easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 100 }
+        }
+
+        background: Rectangle {
+            color: win.cBg
+            radius: 18
+            border.width: 1
+            border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.12)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 2
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: ctxNextMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    text: "Play Next"
+                    font.pixelSize: 13
+                    color: win.cOnSurface
+                }
+                MouseArea {
+                    id: ctxNextMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        music.play_next(trackContextMenu.targetTrack)
+                        trackContextMenu.close()
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: ctxQueueMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    text: "Add to Queue"
+                    font.pixelSize: 13
+                    color: win.cOnSurface
+                }
+                MouseArea {
+                    id: ctxQueueMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        music.add_to_queue(trackContextMenu.targetTrack)
+                        trackContextMenu.close()
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: ctxCopyMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    text: "Copy YouTube Music Link"
+                    font.pixelSize: 13
+                    color: win.cOnSurface
+                }
+                MouseArea {
+                    id: ctxCopyMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (trackContextMenu.targetTrack)
+                            music.copy_track_link(trackContextMenu.targetTrack.videoId)
+                        trackContextMenu.close()
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: !!(trackContextMenu.targetTrack && trackContextMenu.targetTrack.setVideoId && music.currentPlaylistId)
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 12
+                color: ctxRmMa.containsMouse ? Qt.rgba(deletePlaylistDialog.cErr.r, deletePlaylistDialog.cErr.g, deletePlaylistDialog.cErr.b, 0.14) : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    text: "Remove from Playlist"
+                    font.pixelSize: 13
+                    color: deletePlaylistDialog.cErr
+                }
+                MouseArea {
+                    id: ctxRmMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const t = trackContextMenu.targetTrack
+                        trackContextMenu.close()
+                        if (t && t.setVideoId && music.currentPlaylistId)
+                            music.remove_from_playlist(music.currentPlaylistId, t.videoId, t.setVideoId)
                     }
                 }
             }

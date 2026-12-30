@@ -1,3 +1,8 @@
+## v1.4.0
+- Added full **Queue management**: `Play Next`, `Add to Queue`, remove individual queue items, `Clear` queue button, and drag-and-drop reordering in **Up Next** (`move_queue_item` with automatic current-track index tracking).
+- Added Material 3 right-click **Track Context Menu** (`trackContextMenu`) across **Home**, **Liked Music**, **Playlists**, and **Search** (`Play Next`, `Add to Queue`, `Copy YouTube Music Link`, and `Remove from Playlist`).
+- Unified **Audio Output** (`audioDeviceDialog`) and **New / Rename Playlist** (`playlistDialog`) popups into the Material 3 / Caelestia design language; anchored **Audio Output** cleanly above the trigger button with deterministic toggle behavior (`onAboutToHide`) and scrollable `ListView`.
+
 ## v1.3.3
 - Expanded keyboard shortcuts: `M` (Mute/Unmute), `Ctrl+Left`/`Ctrl+Right` or `Shift+P`/`Shift+N` (Previous/Next track), `L` (Like/Unlike current track), and `Ctrl+K` or `/` (Focus search).
 - Unified mute toggle (`win.toggleMute()`) across keyboard shortcut and bottom bar volume icon without breaking the slider binding.

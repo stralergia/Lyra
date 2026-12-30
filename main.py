@@ -1409,7 +1409,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.3.3"
+CURRENT_VERSION = "1.4.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -2324,6 +2324,114 @@ class MusicBackend(QObject):
             self._queue_index = idx
             self.queueChanged.emit()
             self._play_track(self._queue[idx])
+
+    def _coerce_track_dict(self, track):
+        if hasattr(track, "toVariant"):
+            track = track.toVariant()
+        if not isinstance(track, dict):
+            return None
+        vid = str(track.get("videoId") or "").strip()
+        if not vid:
+            return None
+        return {
+            "title": str(track.get("title") or "Unknown"),
+            "artist": str(track.get("artist") or "YouTube Music"),
+            "album": str(track.get("album") or ""),
+            "videoId": vid,
+            "playlistId": str(track.get("playlistId") or ""),
+            "setVideoId": str(track.get("setVideoId") or ""),
+            "thumb": str(track.get("thumb") or ""),
+            "duration": str(track.get("duration") or ""),
+        }
+
+    @Slot("QVariant")
+    def play_next(self, track):
+        item = self._coerce_track_dict(track)
+        if not item:
+            return
+        if not self._queue:
+            self._queue = [item]
+            self._queue_index = 0
+            self.queueChanged.emit()
+            self._play_track(item)
+            return
+        insert_at = min(len(self._queue), max(0, self._queue_index + 1))
+        self._queue.insert(insert_at, item)
+        self.queueChanged.emit()
+        self._set_status(f"Playing next: {item['title']}")
+
+    @Slot("QVariant")
+    def add_to_queue(self, track):
+        item = self._coerce_track_dict(track)
+        if not item:
+            return
+        if not self._queue:
+            self._queue = [item]
+            self._queue_index = 0
+            self.queueChanged.emit()
+            self._play_track(item)
+            return
+        self._queue.append(item)
+        self.queueChanged.emit()
+        self._set_status(f"Added to queue: {item['title']}")
+
+    @Slot(int)
+    def remove_from_queue(self, idx):
+        if not (0 <= idx < len(self._queue)):
+            return
+        was_current = (idx == self._queue_index)
+        self._queue.pop(idx)
+        if not self._queue:
+            self._queue_index = -1
+            self.queueChanged.emit()
+            return
+        if idx < self._queue_index:
+            self._queue_index -= 1
+        elif was_current:
+            self._queue_index = min(self._queue_index, len(self._queue) - 1)
+        self.queueChanged.emit()
+
+    @Slot(int, int)
+    def move_queue_item(self, from_idx, to_idx):
+        n = len(self._queue)
+        if not (0 <= from_idx < n) or not (0 <= to_idx < n) or from_idx == to_idx:
+            return
+        item = self._queue.pop(from_idx)
+        self._queue.insert(to_idx, item)
+        if self._queue_index == from_idx:
+            self._queue_index = to_idx
+        elif from_idx < self._queue_index <= to_idx:
+            self._queue_index -= 1
+        elif to_idx <= self._queue_index < from_idx:
+            self._queue_index += 1
+        self.queueChanged.emit()
+
+    @Slot()
+    def clear_queue(self):
+        if not self._queue:
+            return
+        if 0 <= self._queue_index < len(self._queue):
+            self._queue = [self._queue[self._queue_index]]
+            self._queue_index = 0
+        else:
+            self._queue = []
+            self._queue_index = -1
+        self.queueChanged.emit()
+        self._set_status("Queue cleared")
+
+    @Slot(str)
+    def copy_track_link(self, video_id):
+        vid = str(video_id or "").strip()
+        if not vid:
+            return
+        url = f"https://music.youtube.com/watch?v={vid}"
+        try:
+            cb = QGuiApplication.clipboard()
+            if cb is not None:
+                cb.setText(url)
+                self._set_status("Link copied")
+        except Exception as e:
+            print(f"[LYRA] Clipboard error: {e}", flush=True)
 
     def _on_web_time(self, res):
         if res in (None, '', '[0,0,true]'):

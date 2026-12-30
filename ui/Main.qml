@@ -762,6 +762,94 @@ Image {
                             }
                         }
                         Item { visible: win.showHomeSections && !win.showSettings; Layout.fillWidth: true }
+                        Rectangle {
+                            id: viewModeSwitch
+                            readonly property bool isPlaylistsPage: win.showPlaylists
+                            readonly property string currentMode: isPlaylistsPage ? music.playlistsViewMode : music.tracksViewMode
+                            visible: win.showPlaylists || (!win.showHomeSections && !win.showSettings && !win.showPlaylists)
+                            Layout.preferredWidth: 68
+                            Layout.preferredHeight: 32
+                            radius: 16
+                            color: win.cSurface
+                            border.width: 1
+                            border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.12)
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 2
+
+                                Rectangle {
+                                    width: 30
+                                    height: 26
+                                    radius: 13
+                                    color: viewModeSwitch.currentMode === "list" ? win.cPrimary : (listSwitchMa.containsMouse ? win.cSurfaceHigh : "transparent")
+                                    Behavior on color { ColorAnimation { duration: 200 } }
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 14
+                                        height: 14
+                                        sourceSize: Qt.size(42, 42)
+                                        smooth: true
+                                        mipmap: true
+                                        property color c: viewModeSwitch.currentMode === "list" ? win.cOnPrimary : win.cMuted
+                                        source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">' +
+                                            '<path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="' + c + '" stroke-width="1.6" stroke-linecap="round"/>' +
+                                            '</svg>'
+                                        )
+                                    }
+                                    MouseArea {
+                                        id: listSwitchMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (viewModeSwitch.isPlaylistsPage)
+                                                music.set_playlists_view_mode("list")
+                                            else
+                                                music.set_tracks_view_mode("list")
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 30
+                                    height: 26
+                                    radius: 13
+                                    color: viewModeSwitch.currentMode === "grid" ? win.cPrimary : (gridSwitchMa.containsMouse ? win.cSurfaceHigh : "transparent")
+                                    Behavior on color { ColorAnimation { duration: 200 } }
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 14
+                                        height: 14
+                                        sourceSize: Qt.size(42, 42)
+                                        smooth: true
+                                        mipmap: true
+                                        property color c: viewModeSwitch.currentMode === "grid" ? win.cOnPrimary : win.cMuted
+                                        source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="' + c + '">' +
+                                            '<rect x="2" y="2" width="5" height="5" rx="1.2"/>' +
+                                            '<rect x="9" y="2" width="5" height="5" rx="1.2"/>' +
+                                            '<rect x="2" y="9" width="5" height="5" rx="1.2"/>' +
+                                            '<rect x="9" y="9" width="5" height="5" rx="1.2"/>' +
+                                            '</svg>'
+                                        )
+                                    }
+                                    MouseArea {
+                                        id: gridSwitchMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (viewModeSwitch.isPlaylistsPage)
+                                                music.set_playlists_view_mode("grid")
+                                            else
+                                                music.set_tracks_view_mode("grid")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         
                     }
 
@@ -1018,87 +1106,152 @@ Image {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: music.playlists
-                        property int cols: Math.max(2, Math.floor(width / 170))
+                        readonly property bool isList: music.playlistsViewMode === "list"
+                        property int cols: isList ? 1 : Math.max(2, Math.floor(width / 170))
                         cellWidth: Math.floor(width / cols)
-                        cellHeight: cellWidth + 32
+                        cellHeight: isList ? 64 : (cellWidth + 32)
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
                         delegate: Item {
+                            id: plDel
                             required property var modelData
                             width: plGrid.cellWidth
                             height: plGrid.cellHeight
 
                             Rectangle {
                                 anchors.fill: parent
-                                anchors.margins: 6
+                                anchors.margins: plGrid.isList ? 3 : 6
                                 radius: 14
                                 color: plCardMa.containsMouse ? win.cSurfaceHigh : win.cSurface
                                 Behavior on color { ColorAnimation { duration: 200 } }
 
-                                ColumnLayout {
+                                Loader {
                                     anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 6
+                                    anchors.margins: plGrid.isList ? 7 : 8
+                                    sourceComponent: plGrid.isList ? plListRowComp : plGridCardComp
+                                }
 
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        radius: 10
-                                        color: win.cPrimaryCont
-                                        clip: true
-                                        Image {
-                                            id: _roundedThumb2
-                                            visible: false
-                                            layer.enabled: true
-                                            anchors.fill: parent
-                                            source: modelData.thumb
-                                            sourceSize: Qt.size(160, 160)
-                                            fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
-                                        }
+                                Component {
+                                    id: plGridCardComp
+                                    ColumnLayout {
+                                        spacing: 6
                                         Rectangle {
-                                            id: _roundedThumb2Mask
-                                            anchors.fill: parent
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
                                             radius: 10
-                                            visible: false
-                                            layer.enabled: true
+                                            color: win.cPrimaryCont
+                                            clip: true
+                                            Image {
+                                                id: _roundedThumb2
+                                                visible: false
+                                                layer.enabled: true
+                                                anchors.fill: parent
+                                                source: plDel.modelData.thumb
+                                                sourceSize: Qt.size(160, 160)
+                                                fillMode: Image.PreserveAspectCrop
+                                                asynchronous: true
+                                            }
+                                            Rectangle {
+                                                id: _roundedThumb2Mask
+                                                anchors.fill: parent
+                                                radius: 10
+                                                visible: false
+                                                layer.enabled: true
                                                 antialiasing: true
                                                 layer.smooth: true
+                                            }
+                                            MultiEffect {
+                                                anchors.fill: parent
+                                                anchors.margins: 1
+                                                source: _roundedThumb2
+                                                maskEnabled: true
+                                                maskSource: _roundedThumb2Mask
+                                                maskThresholdMin: 0.5
+                                                maskSpreadAtMin: 0.1
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: parent.radius
+                                                color: "transparent"
+                                                antialiasing: true
+                                                border.width: 1.5
+                                                border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+                                            }
                                         }
-                                        MultiEffect {
-                                            anchors.fill: parent
-                                            anchors.margins: 1
-                                            source: _roundedThumb2
-                                            maskEnabled: true
-                                            maskSource: _roundedThumb2Mask
-                                            maskThresholdMin: 0.5
-                                            maskSpreadAtMin: 0.1
-                                        }
-
-                                        Rectangle {
-
-                                            anchors.fill: parent
-
-                                            radius: parent.radius
-
-                                            color: "transparent"
-
-                                            antialiasing: true
-
-                                            border.width: 1.5
-
-                                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
-
+                                        Text {
+                                            text: plDel.modelData.title
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: win.cOnSurface
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
                                         }
                                     }
+                                }
 
-                                    Text {
-                                        text: modelData.title
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                        color: win.cOnSurface
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
+                                Component {
+                                    id: plListRowComp
+                                    RowLayout {
+                                        spacing: 12
+                                        Rectangle {
+                                            Layout.preferredWidth: 44
+                                            Layout.preferredHeight: 44
+                                            radius: 8
+                                            color: win.cPrimaryCont
+                                            clip: true
+                                            Image {
+                                                id: _roundedThumbPlRow
+                                                visible: false
+                                                layer.enabled: true
+                                                anchors.fill: parent
+                                                source: plDel.modelData.thumb
+                                                sourceSize: Qt.size(128, 128)
+                                                fillMode: Image.PreserveAspectCrop
+                                                asynchronous: true
+                                            }
+                                            Rectangle {
+                                                id: _roundedThumbPlRowMask
+                                                anchors.fill: parent
+                                                radius: 8
+                                                visible: false
+                                                layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                            }
+                                            MultiEffect {
+                                                anchors.fill: parent
+                                                anchors.margins: 1
+                                                source: _roundedThumbPlRow
+                                                maskEnabled: true
+                                                maskSource: _roundedThumbPlRowMask
+                                                maskThresholdMin: 0.5
+                                                maskSpreadAtMin: 0.1
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: parent.radius
+                                                color: "transparent"
+                                                antialiasing: true
+                                                border.width: 1.2
+                                                border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.55)
+                                            }
+                                        }
+                                        Text {
+                                            text: plDel.modelData.title
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                            color: win.cOnSurface
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            readonly property string cnt: String(plDel.modelData.count || "").trim()
+                                            visible: cnt.length > 0
+                                            text: /^\d+$/.test(cnt) ? (cnt + " tracks") : cnt
+                                            font.pixelSize: 11
+                                            color: win.cMuted
+                                            Layout.rightMargin: 6
+                                        }
                                     }
                                 }
 
@@ -1108,10 +1261,10 @@ Image {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        win.activeTab = modelData.title
+                                        win.activeTab = plDel.modelData.title
                                         win.showPlaylists = false
                                         win.showHomeSections = false
-                                        music.open_playlist(modelData.playlistId)
+                                        music.open_playlist(plDel.modelData.playlistId)
                                     }
                                 }
                             }
@@ -2139,7 +2292,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.2.0"
+                                            text: "1.3.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2255,7 +2408,7 @@ Image {
                     }
                     }
 
-                    // LIST VIEW (Liked Music, Playlist, Search)
+                    // LIST / GRID VIEW (Liked Music, Playlist, Search)
                     GridView {
                         id: trackGrid
                         visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists
@@ -2264,12 +2417,14 @@ Image {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: music.tracks
-                        property int cols: width >= 720 ? 3 : (width >= 440 ? 2 : 1)
+                        readonly property bool isGrid: music.tracksViewMode === "grid"
+                        property int cols: isGrid ? Math.max(2, Math.floor(width / 164)) : 1
                         cellWidth: Math.floor(width / cols)
-                        cellHeight: 74
+                        cellHeight: isGrid ? (cellWidth + 46) : 60
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOff }
 
                         delegate: Item {
+                            id: trkDel
                             required property var modelData
                             required property int index
                             width: trackGrid.cellWidth
@@ -2277,88 +2432,185 @@ Image {
 
                             Rectangle {
                                 anchors.fill: parent
-                                anchors.margins: 4
+                                anchors.margins: trackGrid.isGrid ? 6 : 3
                                 radius: 14
                                 color: tma.containsMouse ? win.cSurfaceHigh : win.cSurface
                                 Behavior on color { ColorAnimation { duration: 200 } }
 
-                                RowLayout {
+                                Loader {
                                     anchors.fill: parent
                                     anchors.margins: 8
-                                    spacing: 10
+                                    sourceComponent: trackGrid.isGrid ? trackGridCardComp : trackListRowComp
+                                }
 
-                                    Rectangle {
-                                        Layout.preferredWidth: 48
-                                        Layout.preferredHeight: 48
-                                        radius: 10
-                                        color: win.cPrimaryCont
-                                        clip: true
-                                        Image {
-                                            id: _roundedThumb3
-                                            visible: false
-                                            layer.enabled: true
-                                            anchors.fill: parent
-                                            source: modelData.thumb
-                                            sourceSize: Qt.size(160, 160)
-                                            fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
-                                        }
-                                        Rectangle {
-                                            id: _roundedThumb3Mask
-                                            anchors.fill: parent
-                                            radius: 10
-                                            visible: false
-                                            layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                        }
-                                        MultiEffect {
-                                            anchors.fill: parent
-                                            anchors.margins: 1
-                                            source: _roundedThumb3
-                                            maskEnabled: true
-                                            maskSource: _roundedThumb3Mask
-                                            maskThresholdMin: 0.5
-                                            maskSpreadAtMin: 0.1
-                                        }
+                                Component {
+                                    id: trackListRowComp
+                                    RowLayout {
+                                        spacing: 10
 
-                                        Rectangle {
-
-                                            anchors.fill: parent
-
-                                            radius: parent.radius
-
-                                            color: "transparent"
-
-                                            antialiasing: true
-
-                                            border.width: 1.5
-
-                                            border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
-
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
                                         Text {
-                                            text: modelData.title
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                            color: win.cOnSurface
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
-                                        }
-                                        Text {
-                                            text: modelData.artist
+                                            Layout.preferredWidth: 24
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: trkDel.index + 1
                                             font.pixelSize: 11
                                             color: win.cMuted
-                                            elide: Text.ElideRight
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 40
+                                            Layout.preferredHeight: 40
+                                            radius: 8
+                                            color: win.cPrimaryCont
+                                            clip: true
+                                            Image {
+                                                id: _roundedThumb3
+                                                visible: false
+                                                layer.enabled: true
+                                                anchors.fill: parent
+                                                source: trkDel.modelData.thumb
+                                                sourceSize: Qt.size(128, 128)
+                                                fillMode: Image.PreserveAspectCrop
+                                                asynchronous: true
+                                            }
+                                            Rectangle {
+                                                id: _roundedThumb3Mask
+                                                anchors.fill: parent
+                                                radius: 8
+                                                visible: false
+                                                layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                            }
+                                            MultiEffect {
+                                                anchors.fill: parent
+                                                anchors.margins: 1
+                                                source: _roundedThumb3
+                                                maskEnabled: true
+                                                maskSource: _roundedThumb3Mask
+                                                maskThresholdMin: 0.5
+                                                maskSpreadAtMin: 0.1
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: parent.radius
+                                                color: "transparent"
+                                                antialiasing: true
+                                                border.width: 1.2
+                                                border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.55)
+                                            }
+                                        }
+
+                                        ColumnLayout {
                                             Layout.fillWidth: true
+                                            spacing: 1
+                                            Text {
+                                                text: trkDel.modelData.title
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold
+                                                color: win.cOnSurface
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                            Text {
+                                                text: trkDel.modelData.artist
+                                                font.pixelSize: 11
+                                                color: win.cMuted
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+
+                                        Text {
+                                            readonly property string alb: String(trkDel.modelData.album || "").trim()
+                                            visible: alb.length > 0 && trackGrid.width >= 620
+                                            Layout.preferredWidth: Math.min(200, Math.floor(trackGrid.width * 0.24))
+                                            text: alb
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            readonly property string dur: String(trkDel.modelData.duration || "").trim()
+                                            readonly property bool removeShown: !!(trkDel.modelData.setVideoId && music.currentPlaylistId) && (tma.containsMouse || rmMa.containsMouse)
+                                            visible: dur.length > 0 && !removeShown
+                                            Layout.preferredWidth: 46
+                                            Layout.rightMargin: 6
+                                            horizontalAlignment: Text.AlignRight
+                                            text: dur
+                                            font.pixelSize: 12
+                                            color: win.cMuted
                                         }
                                     }
+                                }
 
+                                Component {
+                                    id: trackGridCardComp
+                                    ColumnLayout {
+                                        spacing: 6
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            radius: 10
+                                            color: win.cPrimaryCont
+                                            clip: true
+                                            Image {
+                                                id: _roundedThumb3G
+                                                visible: false
+                                                layer.enabled: true
+                                                anchors.fill: parent
+                                                source: trkDel.modelData.thumb
+                                                sourceSize: Qt.size(220, 220)
+                                                fillMode: Image.PreserveAspectCrop
+                                                asynchronous: true
+                                            }
+                                            Rectangle {
+                                                id: _roundedThumb3GMask
+                                                anchors.fill: parent
+                                                radius: 10
+                                                visible: false
+                                                layer.enabled: true
+                                                antialiasing: true
+                                                layer.smooth: true
+                                            }
+                                            MultiEffect {
+                                                anchors.fill: parent
+                                                anchors.margins: 1
+                                                source: _roundedThumb3G
+                                                maskEnabled: true
+                                                maskSource: _roundedThumb3GMask
+                                                maskThresholdMin: 0.5
+                                                maskSpreadAtMin: 0.1
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: parent.radius
+                                                color: "transparent"
+                                                antialiasing: true
+                                                border.width: 1.5
+                                                border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.60)
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Text {
+                                                text: trkDel.modelData.title
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                                color: win.cOnSurface
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                            Text {
+                                                text: trkDel.modelData.artist
+                                                font.pixelSize: 11
+                                                color: win.cMuted
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+                                    }
                                 }
 
                                 MouseArea {
@@ -2366,18 +2618,20 @@ Image {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: music.play_index(index)
+                                    onClicked: music.play_index(trkDel.index)
                                 }
 
                                 Rectangle {
-                                    visible: !!(modelData.setVideoId && music.currentPlaylistId) && (tma.containsMouse || rmMa.containsMouse)
+                                    visible: !!(trkDel.modelData.setVideoId && music.currentPlaylistId) && (tma.containsMouse || rmMa.containsMouse)
                                     width: 26
                                     height: 26
                                     radius: 13
                                     z: 2
                                     anchors.right: parent.right
-                                    anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.rightMargin: trackGrid.isGrid ? 12 : 8
+                                    anchors.top: trackGrid.isGrid ? parent.top : undefined
+                                    anchors.topMargin: trackGrid.isGrid ? 12 : 0
+                                    anchors.verticalCenter: trackGrid.isGrid ? undefined : parent.verticalCenter
                                     color: rmMa.containsMouse ? win.cPrimaryCont : win.cSurfaceHigh
 
                                     Text {
@@ -2394,13 +2648,13 @@ Image {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: (mouse) => {
                                             mouse.accepted = true
-                                            music.remove_from_playlist(music.currentPlaylistId, modelData.videoId, modelData.setVideoId)
+                                            music.remove_from_playlist(music.currentPlaylistId, trkDel.modelData.videoId, trkDel.modelData.setVideoId)
                                         }
                                     }
                                 }
                             }
                         }
-                        }
+                    }
                 }
 
             }

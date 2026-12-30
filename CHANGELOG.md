@@ -1,3 +1,8 @@
+## v1.3.0
+- Added a theme-aware **List / Grid** segmented view switcher to the header for **Playlists**, **Liked Music**, opened **Playlists**, and **Search**.
+- Persisted `playlists_view_mode` and `tracks_view_mode` in `~/.config/lyra/settings.json`.
+- Added track **duration** (`duration` / `length` / `duration_seconds` fallback) and **album** columns in track List view, plus **track count** in Playlists List view.
+
 ## v1.2.0
 - Added **Line** and **Bars** progress bar styles alongside the **Wave** style, and migrated **Bars** from CPU `Canvas` to GPU-accelerated `Repeater`/`Rectangle` items.
 - Added 3-state repeat mode (`Off` / `All` / `One`).

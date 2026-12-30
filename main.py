@@ -1369,7 +1369,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.2.0"
+CURRENT_VERSION = "1.3.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1404,6 +1404,7 @@ class MusicBackend(QObject):
     _authStateReady = Signal(bool, str)
     playlistOpened = Signal(str, str)
     currentPlaylistChanged = Signal()
+    viewModeChanged = Signal()
 
 
     @Slot()
@@ -1497,6 +1498,8 @@ class MusicBackend(QObject):
         self._settings_file = Path.home() / ".config/lyra/settings.json"
         self._volume = 85
         self._zoom = 1.0
+        self._playlists_view_mode = "grid"
+        self._tracks_view_mode = "list"
         self._lyrics = ""
         self._lyrics_lines = []
         self._lyrics_video_id = ""
@@ -1506,6 +1509,12 @@ class MusicBackend(QObject):
                 _cfg = json.loads(self._settings_file.read_text())
                 self._volume = max(0, min(100, int(_cfg.get("volume", 85))))
                 self._zoom = max(0.5, min(2.0, float(_cfg.get("zoom", 1.0))))
+                _pvm = str(_cfg.get("playlists_view_mode", "grid")).lower()
+                _tvm = str(_cfg.get("tracks_view_mode", "list")).lower()
+                if _pvm in ("grid", "list"):
+                    self._playlists_view_mode = _pvm
+                if _tvm in ("grid", "list"):
+                    self._tracks_view_mode = _tvm
         except Exception:
             pass
         self._position = 0.0
@@ -1772,14 +1781,30 @@ class MusicBackend(QObject):
             artist_str = item.get("description", "") or "YouTube Music"
         thumbs = item.get("thumbnails", [])
         thumb = thumbs[-1]["url"] if thumbs else ""
+        dur = str(item.get("duration") or item.get("length") or "").strip()
+        if not dur:
+            dur_sec = item.get("duration_seconds")
+            if isinstance(dur_sec, (int, float)) and dur_sec > 0:
+                total_s = int(dur_sec)
+                h, rem = divmod(total_s, 3600)
+                m, s = divmod(rem, 60)
+                dur = f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+        raw_album = item.get("album")
+        if isinstance(raw_album, dict):
+            album_name = str(raw_album.get("name") or "").strip()
+        elif isinstance(raw_album, str):
+            album_name = raw_album.strip()
+        else:
+            album_name = ""
         return {
             "title": title,
             "artist": artist_str,
+            "album": album_name,
             "videoId": vid or "",
             "playlistId": pid or "",
             "setVideoId": item.get("setVideoId") or "",
             "thumb": thumb,
-            "duration": item.get("duration", ""),
+            "duration": dur,
         }
 
     @Slot()
@@ -2829,6 +2854,42 @@ class MusicBackend(QObject):
             self._queue_index -= 1
             self.queueChanged.emit()
             self._play_track(self._queue[self._queue_index])
+
+    @Property(str, notify=viewModeChanged)
+    def playlistsViewMode(self):
+        return self._playlists_view_mode
+
+    @Property(str, notify=viewModeChanged)
+    def tracksViewMode(self):
+        return self._tracks_view_mode
+
+    def _save_view_mode(self, key: str, mode: str):
+        try:
+            import json
+            self._settings_file.parent.mkdir(parents=True, exist_ok=True)
+            data = json.loads(self._settings_file.read_text(encoding="utf-8")) if self._settings_file.exists() else {}
+            data[key] = mode
+            self._settings_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+    @Slot(str)
+    def set_playlists_view_mode(self, mode):
+        m = str(mode or "grid").lower()
+        if m not in ("grid", "list") or m == self._playlists_view_mode:
+            return
+        self._playlists_view_mode = m
+        self._save_view_mode("playlists_view_mode", m)
+        self.viewModeChanged.emit()
+
+    @Slot(str)
+    def set_tracks_view_mode(self, mode):
+        m = str(mode or "list").lower()
+        if m not in ("grid", "list") or m == self._tracks_view_mode:
+            return
+        self._tracks_view_mode = m
+        self._save_view_mode("tracks_view_mode", m)
+        self.viewModeChanged.emit()
 
     @Slot()
     def stop_process(self):

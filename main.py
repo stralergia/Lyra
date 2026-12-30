@@ -1409,7 +1409,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.4.0"
+CURRENT_VERSION = "1.5.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1445,6 +1445,7 @@ class MusicBackend(QObject):
     playlistOpened = Signal(str, str)
     currentPlaylistChanged = Signal()
     viewModeChanged = Signal()
+    discordRpcChanged = Signal()
 
 
     @Slot()
@@ -1541,6 +1542,8 @@ class MusicBackend(QObject):
         self._playlists_view_mode = "grid"
         self._tracks_view_mode = "list"
         self._progress_style = "wave"
+        self._discord_rpc_enabled = True
+        self._discord_app_id = ""
         self._lyrics = ""
         self._lyrics_lines = []
         self._lyrics_video_id = ""
@@ -1559,6 +1562,9 @@ class MusicBackend(QObject):
                     self._tracks_view_mode = _tvm
                 if _pst in ("wave", "line", "bars"):
                     self._progress_style = _pst
+                if "discord_rpc" in _cfg:
+                    self._discord_rpc_enabled = bool(_cfg["discord_rpc"])
+                self._discord_app_id = str(_cfg.get("discord_app_id") or "").strip()
         except Exception:
             pass
         self._position = 0.0
@@ -3018,6 +3024,51 @@ class MusicBackend(QObject):
     @Property(str, notify=viewModeChanged)
     def progressStyle(self):
         return self._progress_style
+
+    @Property(bool, notify=discordRpcChanged)
+    def discordRpcEnabled(self):
+        return self._discord_rpc_enabled
+
+    @Property(str, notify=discordRpcChanged)
+    def discordAppId(self):
+        return self._discord_app_id
+
+    @Slot(bool)
+    def set_discord_rpc_enabled(self, enabled):
+        val = bool(enabled)
+        if val == self._discord_rpc_enabled:
+            return
+        self._discord_rpc_enabled = val
+        self._save_view_mode("discord_rpc", val)
+        self.discordRpcChanged.emit()
+        if not val:
+            self._discord_rpc.clear()
+            self._set_status("Discord RPC disabled")
+        else:
+            self._set_status("Discord RPC enabled")
+            if self._is_playing:
+                self.nowPlayingChanged.emit()
+
+    @Slot(str)
+    def set_discord_app_id(self, app_id):
+        cleaned = str(app_id or "").strip()
+        if cleaned and not cleaned.isdigit():
+            self._set_status("App ID must be numeric")
+            return
+        self._discord_app_id = cleaned
+        self._save_view_mode("discord_app_id", cleaned)
+        env_id = os.environ.get("LYRA_DISCORD_APP_ID", "").strip()
+        new_cid = env_id or cleaned or DiscordIPC.DEFAULT_CLIENT_ID
+        try:
+            self._discord_rpc._close_sock()
+            self._discord_rpc.client_id = new_cid
+            self._discord_rpc._warned = False
+        except Exception:
+            pass
+        self.discordRpcChanged.emit()
+        self._set_status("Discord App ID saved" if cleaned else "Discord App ID reset to default")
+        if self._discord_rpc_enabled and self._is_playing:
+            self.nowPlayingChanged.emit()
 
     def _save_view_mode(self, key: str, mode: str):
         try:

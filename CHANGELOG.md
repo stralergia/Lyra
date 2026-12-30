@@ -1,3 +1,7 @@
+## v1.5.0
+- Added in-list instant **Filter** (`Filter in list...` across title, artist, and album) and **Sort** controls (`Default` / `Title` / `Artist`) for **Liked Music** and opened **Playlists**.
+- Added **Settings → Integrations → Discord Rich Presence** toggle and optional custom `App ID` configuration backed by `~/.config/lyra/settings.json`.
+
 ## v1.4.0
 - Added full **Queue management**: `Play Next`, `Add to Queue`, remove individual queue items, `Clear` queue button, and drag-and-drop reordering in **Up Next** (`move_queue_item` with automatic current-track index tracking).
 - Added Material 3 right-click **Track Context Menu** (`trackContextMenu`) across **Home**, **Liked Music**, **Playlists**, and **Search** (`Play Next`, `Add to Queue`, `Copy YouTube Music Link`, and `Remove from Playlist`).

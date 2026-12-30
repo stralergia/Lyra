@@ -42,6 +42,12 @@ ApplicationWindow {
     color: win.cBg
 
     property string activeTab: "Home"
+    onActiveTabChanged: {
+        trackFilterQuery = ""
+        trackSortMode = "default"
+    }
+    property string trackFilterQuery: ""
+    property string trackSortMode: "default" // "default" | "title" | "artist"
     readonly property string appDir: Qt.resolvedUrl("..").toString().replace("file://", "")
     property real uiScale: 1.0
     Component.onCompleted: {
@@ -1516,6 +1522,132 @@ Image {
                         }
 
                         Text {
+                            text: "Integrations"
+                            font.pixelSize: 13
+                            font.bold: true
+                            color: win.cMuted
+                            Layout.topMargin: 16
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: rpcCardCol.implicitHeight + 32
+                            radius: 16
+                            color: win.cSurface
+
+                            ColumnLayout {
+                                id: rpcCardCol
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 12
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text {
+                                            text: "Discord Rich Presence"
+                                            font.pixelSize: 15
+                                            font.bold: true
+                                            color: win.cOnSurface
+                                        }
+                                        Text {
+                                            text: "Show currently playing track in Discord (Listening status)"
+                                            font.pixelSize: 12
+                                            color: win.cMuted
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 46
+                                        Layout.preferredHeight: 26
+                                        radius: 13
+                                        color: music.discordRpcEnabled ? win.cPrimary : win.cSurfaceHigh
+                                        Behavior on color { ColorAnimation { duration: 160 } }
+
+                                        Rectangle {
+                                            width: 20
+                                            height: 20
+                                            radius: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: music.discordRpcEnabled ? parent.width - width - 3 : 3
+                                            color: music.discordRpcEnabled ? win.cOnPrimary : win.cMuted
+                                            Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: music.set_discord_rpc_enabled(!music.discordRpcEnabled)
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    opacity: music.discordRpcEnabled ? 1.0 : 0.45
+                                    enabled: music.discordRpcEnabled
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 36
+                                        radius: 12
+                                        color: win.cBg
+                                        border.width: 1
+                                        border.color: rpcAppIdInput.activeFocus ? win.cPrimary : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
+
+                                        TextInput {
+                                            id: rpcAppIdInput
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            color: win.cOnSurface
+                                            font.pixelSize: 12
+                                            selectByMouse: true
+                                            text: music.discordAppId
+                                            onAccepted: music.set_discord_app_id(text)
+                                            Text {
+                                                anchors.fill: parent
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: "Custom Discord App ID (optional — blank for default)"
+                                                color: win.cMuted
+                                                font.pixelSize: 12
+                                                visible: rpcAppIdInput.text.length === 0
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 74
+                                        Layout.preferredHeight: 36
+                                        radius: 18
+                                        color: rpcSaveMa.containsMouse ? win.cPrimary : win.cPrimaryCont
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Apply"
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: rpcSaveMa.containsMouse ? win.cOnPrimary : win.cOnPrimaryCont
+                                        }
+                                        MouseArea {
+                                            id: rpcSaveMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: music.set_discord_app_id(rpcAppIdInput.text)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
                             text: "Interface"
                             font.pixelSize: 13
                             font.bold: true
@@ -2385,7 +2517,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.4.0"
+                                            text: "1.5.0"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -2501,6 +2633,124 @@ Image {
                     }
                     }
 
+                    RowLayout {
+                        id: trackFilterBar
+                        visible: !win.showHomeSections && !win.showSettings && !win.showPlaylists && win.activeTab.indexOf("Search:") !== 0 && music.tracks.length > 0
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 3
+                        Layout.rightMargin: 3
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 280
+                            Layout.preferredHeight: 34
+                            radius: 17
+                            color: win.cSurface
+                            border.width: 1
+                            border.color: trackFilterInput.activeFocus ? win.cPrimary : Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                Image {
+                                    Layout.preferredWidth: 13
+                                    Layout.preferredHeight: 13
+                                    sourceSize: Qt.size(39, 39)
+                                    smooth: true
+                                    mipmap: true
+                                    property color c: trackFilterInput.activeFocus ? win.cPrimary : win.cMuted
+                                    source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+                                        '<circle cx="11" cy="11" r="7" stroke="' + c + '" stroke-width="2"/>' +
+                                        '<path d="M20 20l-3.8-3.8" stroke="' + c + '" stroke-width="2" stroke-linecap="round"/>' +
+                                        '</svg>'
+                                    )
+                                }
+
+                                TextInput {
+                                    id: trackFilterInput
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    color: win.cOnSurface
+                                    font.pixelSize: 12
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    clip: true
+                                    text: win.trackFilterQuery
+                                    onTextChanged: if (win.trackFilterQuery !== text) win.trackFilterQuery = text
+                                    Text {
+                                        anchors.fill: parent
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: "Filter in list..."
+                                        color: win.cMuted
+                                        font.pixelSize: 12
+                                        visible: trackFilterInput.text.length === 0
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: trackFilterInput.text.length > 0
+                                    Layout.preferredWidth: 20
+                                    Layout.preferredHeight: 20
+                                    radius: 10
+                                    color: clearFilterMa.containsMouse ? win.cSurfaceHigh : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✕"
+                                        font.pixelSize: 10
+                                        color: win.cMuted
+                                    }
+                                    MouseArea {
+                                        id: clearFilterMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.trackFilterQuery = ""
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        RowLayout {
+                            spacing: 4
+                            Repeater {
+                                model: [
+                                    { key: "default", label: "Default" },
+                                    { key: "title", label: "Title" },
+                                    { key: "artist", label: "Artist" }
+                                ]
+                                delegate: Rectangle {
+                                    readonly property bool active: win.trackSortMode === modelData.key
+                                    Layout.preferredHeight: 28
+                                    Layout.preferredWidth: sortLbl.implicitWidth + 18
+                                    radius: 14
+                                    color: active ? win.cPrimaryCont : (sortMa.containsMouse ? win.cSurfaceHigh : win.cSurface)
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Text {
+                                        id: sortLbl
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        font.pixelSize: 11
+                                        font.weight: active ? Font.DemiBold : Font.Normal
+                                        color: active ? win.cOnPrimaryCont : win.cMuted
+                                    }
+                                    MouseArea {
+                                        id: sortMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.trackSortMode = modelData.key
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // LIST / GRID VIEW (Liked Music, Playlist, Search)
                     GridView {
                         id: trackGrid
@@ -2509,7 +2759,31 @@ Image {
                         Layout.fillHeight: true
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        model: music.tracks
+                        readonly property var filteredTracks: {
+                            const src = music.tracks || []
+                            const q = (win.trackFilterQuery || "").trim().toLowerCase()
+                            let out = src
+                            if (q.length > 0 && win.activeTab.indexOf("Search:") !== 0) {
+                                out = src.filter(function(item) {
+                                    const t = String(item.title || "").toLowerCase()
+                                    const a = String(item.artist || "").toLowerCase()
+                                    const al = String(item.album || "").toLowerCase()
+                                    return t.indexOf(q) !== -1 || a.indexOf(q) !== -1 || al.indexOf(q) !== -1
+                                })
+                            } else {
+                                out = src.slice()
+                            }
+                            if (win.trackSortMode === "title" && win.activeTab.indexOf("Search:") !== 0) {
+                                out.sort(function(x, y) { return String(x.title || "").localeCompare(String(y.title || "")) })
+                            } else if (win.trackSortMode === "artist" && win.activeTab.indexOf("Search:") !== 0) {
+                                out.sort(function(x, y) {
+                                    const c = String(x.artist || "").localeCompare(String(y.artist || ""))
+                                    return c !== 0 ? c : String(x.title || "").localeCompare(String(y.title || ""))
+                                })
+                            }
+                            return out
+                        }
+                        model: filteredTracks
                         readonly property bool isGrid: music.tracksViewMode === "grid"
                         property int cols: isGrid ? Math.max(2, Math.floor(width / 164)) : 1
                         cellWidth: Math.floor(width / cols)
@@ -2716,7 +2990,7 @@ Image {
                                         if (mouse.button === Qt.RightButton) {
                                             trackContextMenu.openFor(trkDel.modelData, tma, mouse.x, mouse.y)
                                         } else {
-                                            music.play_index(trkDel.index)
+                                            music.play_list_item(trackGrid.filteredTracks, trkDel.index)
                                         }
                                     }
                                 }

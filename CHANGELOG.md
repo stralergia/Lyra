@@ -1,3 +1,7 @@
+## v1.3.2
+- Added a Material 3 / Caelestia-styled confirmation dialog (`deletePlaylistDialog`) before permanently deleting a playlist (`radius: 28`, modal scrim, animated open/close, theme `error` / `errorContainer` palette, pill buttons).
+- Added a transient theme-aware status toast notification (`statusToast`) for user actions and errors.
+
 ## v1.3.1
 - Fixed play/pause and seek UI lag by moving `DiscordIPC` socket I/O to a non-blocking coalescing background worker thread (with synchronous `clear(sync=True)` on quit) and reducing progress polling interval from `150 ms` to `60 ms`.
 - Redesigned the `bars` progress style into bottom-aligned GPU **Equalizer** bars with smooth `OutQuad` height transitions and cleaner Settings labels (**Wave**, **Line**, **Equalizer**).

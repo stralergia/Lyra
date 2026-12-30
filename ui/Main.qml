@@ -755,9 +755,9 @@ Image {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    music.delete_playlist(music.currentPlaylistId);
-                                    win.showPlaylists = true;
-                                    win.pushNav("Playlists", false, true, false);
+                                    deletePlaylistDialog.targetId = music.currentPlaylistId;
+                                    deletePlaylistDialog.targetTitle = win.activeTab;
+                                    deletePlaylistDialog.open();
                                 }
                             }
                         }
@@ -2292,7 +2292,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.3.1"
+                                            text: "1.3.2"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -4023,6 +4023,205 @@ visible: !win.showLyrics
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Popup {
+        id: deletePlaylistDialog
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        anchors.centerIn: Overlay.overlay
+        width: 340
+        padding: 24
+        property string targetId: ""
+        property string targetTitle: ""
+        readonly property color cErr: theme.col("error", "#b3261e")
+        readonly property color cOnErr: theme.col("onError", "#ffffff")
+        readonly property color cErrCont: theme.col("errorContainer", Qt.rgba(cErr.r, cErr.g, cErr.b, 0.14))
+
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.36)
+        }
+
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 130; easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: 130; easing.type: Easing.InCubic }
+            }
+        }
+
+        background: Rectangle {
+            color: win.cBg
+            radius: 28
+            border.width: 1
+            border.color: Qt.rgba(win.cOnSurface.r, win.cOnSurface.g, win.cOnSurface.b, 0.10)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+
+            // Material 3 centered icon badge
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
+                radius: 22
+                color: deletePlaylistDialog.cErrCont
+
+                Image {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    sourceSize: Qt.size(60, 60)
+                    smooth: true
+                    mipmap: true
+                    property color c: deletePlaylistDialog.cErr
+                    source: "data:image/svg+xml;utf8," + encodeURIComponent(
+                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+                        '<path d="M4 7h16M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2m2.5 0-.8 12.2A2 2 0 0 1 14.7 21H9.3a2 2 0 0 1-2-1.8L6.5 7" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+                        '</svg>'
+                    )
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: "Delete playlist?"
+                color: win.cOnSurface
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+            }
+
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: '"' + deletePlaylistDialog.targetTitle + '" will be permanently removed from your YouTube Music library.'
+                color: win.cMuted
+                font.pixelSize: 13
+                lineHeight: 1.35
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 10
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    radius: 19
+                    color: delCancelMa.containsMouse ? win.cSurfaceHigh : win.cSurface
+                    Behavior on color { ColorAnimation { duration: 160 } }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Cancel"
+                        color: win.cOnSurface
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
+                    MouseArea {
+                        id: delCancelMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: deletePlaylistDialog.close()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    radius: 19
+                    color: deletePlaylistDialog.cErr
+                    opacity: delConfirmMa.containsMouse ? 0.88 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Delete"
+                        color: deletePlaylistDialog.cOnErr
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: delConfirmMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const pid = deletePlaylistDialog.targetId;
+                            deletePlaylistDialog.close();
+                            if (pid) {
+                                music.delete_playlist(pid);
+                                win.showPlaylists = true;
+                                win.pushNav("Playlists", false, true, false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Transient action/error toast notification
+    Rectangle {
+        id: statusToast
+        parent: Overlay.overlay
+        z: 99
+        property string toastText: ""
+        property bool shown: false
+        anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+        anchors.bottom: parent ? parent.bottom : undefined
+        anchors.bottomMargin: 104
+        width: Math.min(460, toastLabel.implicitWidth + 32)
+        height: 36
+        radius: 18
+        color: win.cSurfaceHigh
+        border.width: 1
+        border.color: Qt.rgba(win.cPrimary.r, win.cPrimary.g, win.cPrimary.b, 0.35)
+        opacity: shown ? 0.96 : 0.0
+        visible: opacity > 0.01
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        Text {
+            id: toastLabel
+            anchors.centerIn: parent
+            width: Math.min(428, implicitWidth)
+            text: statusToast.toastText
+            color: win.cOnSurface
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+        }
+
+        Timer {
+            id: toastHideTimer
+            interval: 2600
+            repeat: false
+            onTriggered: statusToast.shown = false
+        }
+
+        Connections {
+            target: music
+            function onStatusChanged() {
+                const msg = String(music.status || "").trim();
+                if (!msg) return;
+                const silent = ["Ready", "Connected", "Refreshing...", "Loading liked music...", "Opening playlist...", "Deleting playlist...", "Creating playlist...", "Renaming playlist...", "Adding track to playlist...", "Removing track from playlist..."];
+                if (silent.indexOf(msg) !== -1 || msg.indexOf("Searching") === 0) return;
+                statusToast.toastText = msg;
+                statusToast.shown = true;
+                toastHideTimer.restart();
             }
         }
     }

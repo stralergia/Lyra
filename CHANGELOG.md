@@ -1,3 +1,7 @@
+## v1.7.1
+- Consolidated all 10 duplicated `Image + Rectangle + MultiEffect` rounded-cover blocks in `ui/Main.qml` into a single `RoundedCover` component backed by 2 shared root mask textures (`sharedMaskRounded`, `sharedMaskCircle`), eliminating per-card mask FBOs (~50% GPU FBO reduction on scrolling grids/lists) and removing ~178 lines of duplicate QML.
+- Gated `RoundedCover` FBO layers on `Image.Ready`, bounded `layer.textureSize` to display dimensions, and capped `Now Playing` cover decode size at `512×512` to reduce GPU VRAM usage at high UI zoom levels.
+
 ## v1.7.0
 - Added real-time **PipeWire / PulseAudio Live Audio Spectrum** (`AudioSpectrumCapture`) for the **Equalizer** progress bar: low-CPU 16 kHz mono 512-point Hann FFT (`~0.16%` CPU with `numpy`, zero-dependency pure-Python radix-2 FFT fallback) across 32 logarithmic bands with fast AGC, transient beat-spike boost, and active-span band mapping.
 - Automatic zero-idle lifecycle: capture (`parec --device=@DEFAULT_MONITOR@`) runs only when **Equalizer** is selected, playback is active, and the window is visible — cleanly terminating with 0% CPU when paused, minimized to tray, switched to Wave/Line, or on exit.

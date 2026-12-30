@@ -338,6 +338,65 @@ ApplicationWindow {
 
     property bool showQueue: true
 
+    Rectangle {
+        id: sharedMaskRounded
+        width: 128
+        height: 128
+        radius: 14
+        visible: false
+        layer.enabled: true
+        layer.smooth: true
+        antialiasing: true
+    }
+
+    Rectangle {
+        id: sharedMaskCircle
+        width: 128
+        height: 128
+        radius: 64
+        visible: false
+        layer.enabled: true
+        layer.smooth: true
+        antialiasing: true
+    }
+
+    component RoundedCover: Item {
+        id: rcRoot
+        property url source: ""
+        property int decodeSize: 160
+        property bool circular: false
+        property bool highQuality: false
+
+        Image {
+            id: rcImg
+            anchors.fill: parent
+            visible: false
+            source: rcRoot.source
+            sourceSize: Qt.size(rcRoot.decodeSize, rcRoot.decodeSize)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            smooth: true
+            mipmap: rcRoot.highQuality
+            layer.enabled: status === Image.Ready
+            layer.textureSize: Qt.size(
+                Math.min(rcRoot.decodeSize, Math.max(1, Math.round(width * 1.5))),
+                Math.min(rcRoot.decodeSize, Math.max(1, Math.round(height * 1.5)))
+            )
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: rcImg.status === Image.Ready
+            source: rcImg
+            maskEnabled: true
+            maskSource: rcRoot.circular ? sharedMaskCircle : sharedMaskRounded
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 0.1
+        }
+    }
+
     component FastWheel: WheelHandler {
         target: null
         property var flickable: null
@@ -1223,33 +1282,10 @@ Image {
                                             radius: 10
                                             color: win.cPrimaryCont
                                             clip: true
-                                            Image {
-                                                id: _roundedThumb1
-                                                visible: false
-                                                layer.enabled: true
+                                            RoundedCover {
                                                 anchors.fill: parent
                                                 source: modelData.thumb || ""
-                                                sourceSize: Qt.size(160, 160)
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                            }
-                                            Rectangle {
-                                                id: _roundedThumb1Mask
-                                                anchors.fill: parent
-                                                radius: 10
-                                                visible: false
-                                                layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                            }
-                                            MultiEffect {
-                                                anchors.fill: parent
-                                            anchors.margins: 1
-                                                source: _roundedThumb1
-                                                maskEnabled: true
-                                                maskSource: _roundedThumb1Mask
-                                                maskThresholdMin: 0.5
-                                                maskSpreadAtMin: 0.1
+                                                decodeSize: 160
                                             }
 
                                             Rectangle {
@@ -1352,33 +1388,10 @@ Image {
                                             radius: 10
                                             color: win.cPrimaryCont
                                             clip: true
-                                            Image {
-                                                id: _roundedThumb2
-                                                visible: false
-                                                layer.enabled: true
+                                            RoundedCover {
                                                 anchors.fill: parent
-                                                source: plDel.modelData.thumb
-                                                sourceSize: Qt.size(160, 160)
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                            }
-                                            Rectangle {
-                                                id: _roundedThumb2Mask
-                                                anchors.fill: parent
-                                                radius: 10
-                                                visible: false
-                                                layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                            }
-                                            MultiEffect {
-                                                anchors.fill: parent
-                                                anchors.margins: 1
-                                                source: _roundedThumb2
-                                                maskEnabled: true
-                                                maskSource: _roundedThumb2Mask
-                                                maskThresholdMin: 0.5
-                                                maskSpreadAtMin: 0.1
+                                                source: plDel.modelData.thumb || ""
+                                                decodeSize: 160
                                             }
                                             Rectangle {
                                                 anchors.fill: parent
@@ -1410,33 +1423,10 @@ Image {
                                             radius: 8
                                             color: win.cPrimaryCont
                                             clip: true
-                                            Image {
-                                                id: _roundedThumbPlRow
-                                                visible: false
-                                                layer.enabled: true
+                                            RoundedCover {
                                                 anchors.fill: parent
-                                                source: plDel.modelData.thumb
-                                                sourceSize: Qt.size(128, 128)
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                            }
-                                            Rectangle {
-                                                id: _roundedThumbPlRowMask
-                                                anchors.fill: parent
-                                                radius: 8
-                                                visible: false
-                                                layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                            }
-                                            MultiEffect {
-                                                anchors.fill: parent
-                                                anchors.margins: 1
-                                                source: _roundedThumbPlRow
-                                                maskEnabled: true
-                                                maskSource: _roundedThumbPlRowMask
-                                                maskThresholdMin: 0.5
-                                                maskSpreadAtMin: 0.1
+                                                source: plDel.modelData.thumb || ""
+                                                decodeSize: 128
                                             }
                                             Rectangle {
                                                 anchors.fill: parent
@@ -2693,7 +2683,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.7.0"
+                                            text: "1.7.1"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -3006,33 +2996,10 @@ Image {
                                             radius: 8
                                             color: win.cPrimaryCont
                                             clip: true
-                                            Image {
-                                                id: _roundedThumb3
-                                                visible: false
-                                                layer.enabled: true
+                                            RoundedCover {
                                                 anchors.fill: parent
                                                 source: trkDel.modelData.thumb || ""
-                                                sourceSize: Qt.size(128, 128)
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                            }
-                                            Rectangle {
-                                                id: _roundedThumb3Mask
-                                                anchors.fill: parent
-                                                radius: 8
-                                                visible: false
-                                                layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                            }
-                                            MultiEffect {
-                                                anchors.fill: parent
-                                                anchors.margins: 1
-                                                source: _roundedThumb3
-                                                maskEnabled: true
-                                                maskSource: _roundedThumb3Mask
-                                                maskThresholdMin: 0.5
-                                                maskSpreadAtMin: 0.1
+                                                decodeSize: 128
                                             }
                                             Rectangle {
                                                 anchors.fill: parent
@@ -3120,33 +3087,10 @@ Image {
                                             radius: 10
                                             color: win.cPrimaryCont
                                             clip: true
-                                            Image {
-                                                id: _roundedThumb3G
-                                                visible: false
-                                                layer.enabled: true
+                                            RoundedCover {
                                                 anchors.fill: parent
                                                 source: trkDel.modelData.thumb || ""
-                                                sourceSize: Qt.size(220, 220)
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                            }
-                                            Rectangle {
-                                                id: _roundedThumb3GMask
-                                                anchors.fill: parent
-                                                radius: 10
-                                                visible: false
-                                                layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                            }
-                                            MultiEffect {
-                                                anchors.fill: parent
-                                                anchors.margins: 1
-                                                source: _roundedThumb3G
-                                                maskEnabled: true
-                                                maskSource: _roundedThumb3GMask
-                                                maskThresholdMin: 0.5
-                                                maskSpreadAtMin: 0.1
+                                                decodeSize: 220
                                             }
                                             Rectangle {
                                                 anchors.fill: parent
@@ -3280,33 +3224,10 @@ Image {
                                         radius: 14
                                         color: win.cPrimaryCont
                                         clip: true
-                                        Image {
-                                            id: albumHeroImg
-                                            visible: false
-                                            layer.enabled: true
+                                        RoundedCover {
                                             anchors.fill: parent
                                             source: (music.albumDetail && music.albumDetail.thumb) ? music.albumDetail.thumb : ""
-                                            sourceSize: Qt.size(272, 272)
-                                            fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
-                                        }
-                                        Rectangle {
-                                            id: albumHeroMask
-                                            anchors.fill: parent
-                                            radius: 14
-                                            visible: false
-                                            layer.enabled: true
-                                            antialiasing: true
-                                            layer.smooth: true
-                                        }
-                                        MultiEffect {
-                                            anchors.fill: parent
-                                            anchors.margins: 1
-                                            source: albumHeroImg
-                                            maskEnabled: true
-                                            maskSource: albumHeroMask
-                                            maskThresholdMin: 0.5
-                                            maskSpreadAtMin: 0.1
+                                            decodeSize: 272
                                         }
                                         Rectangle {
                                             anchors.fill: parent
@@ -3546,33 +3467,11 @@ Image {
                                         radius: 62
                                         color: win.cPrimaryCont
                                         clip: true
-                                        Image {
-                                            id: artistHeroImg
-                                            visible: false
-                                            layer.enabled: true
+                                        RoundedCover {
                                             anchors.fill: parent
                                             source: (music.artistDetail && music.artistDetail.thumb) ? music.artistDetail.thumb : ""
-                                            sourceSize: Qt.size(256, 256)
-                                            fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
-                                        }
-                                        Rectangle {
-                                            id: artistHeroMask
-                                            anchors.fill: parent
-                                            radius: 62
-                                            visible: false
-                                            layer.enabled: true
-                                            antialiasing: true
-                                            layer.smooth: true
-                                        }
-                                        MultiEffect {
-                                            anchors.fill: parent
-                                            anchors.margins: 1
-                                            source: artistHeroImg
-                                            maskEnabled: true
-                                            maskSource: artistHeroMask
-                                            maskThresholdMin: 0.5
-                                            maskSpreadAtMin: 0.1
+                                            decodeSize: 256
+                                            circular: true
                                         }
                                         Rectangle {
                                             anchors.fill: parent
@@ -3858,45 +3757,14 @@ Image {
                         radius: 14
                         color: win.cPrimaryCont
                         clip: true
-                        Image {
-                            id: nowPlayingImg
+                        RoundedCover {
                             anchors.fill: parent
-                            visible: false
-                            layer.enabled: true
                             source: {
                                 const u = music.currentTrack.thumb || "";
                                 return u.replace(/=(w\d+-h\d+|s\d+)([^&?]*)$/, "=w512-h512$2");
                             }
-                            fillMode: Image.PreserveAspectCrop
-                            smooth: true
-                            mipmap: true
-                            asynchronous: true
-                            cache: true
-                            sourceSize: Qt.size(
-                                Math.max(512, Math.round(width * 2)),
-                                Math.max(512, Math.round(height * 2))
-                            )
-                        }
-
-                        Rectangle {
-                            id: nowPlayingMask
-                            anchors.fill: parent
-                            anchors.margins: 1
-                            radius: parent.radius - 1
-                            visible: false
-                            layer.enabled: true
-                            antialiasing: true
-                            layer.smooth: true
-                        }
-
-                        MultiEffect {
-                            anchors.fill: parent
-                            anchors.margins: 1
-                            source: nowPlayingImg
-                            maskEnabled: true
-                            maskSource: nowPlayingMask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 0.1
+                            decodeSize: 512
+                            highQuality: true
                         }
 
                         Rectangle {
@@ -4138,33 +4006,10 @@ Image {
                                     radius: 7
                                     color: win.cSurfaceHigh
                                     clip: true
-                                    Image {
-                                        id: _roundedThumb4
-                                        visible: false
-                                        layer.enabled: true
+                                    RoundedCover {
                                         anchors.fill: parent
                                         source: modelData.thumb || ""
-                                        sourceSize: Qt.size(96, 96)
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                    }
-                                    Rectangle {
-                                        id: _roundedThumb4Mask
-                                        anchors.fill: parent
-                                        radius: 7
-                                        visible: false
-                                        layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                                    }
-                                    MultiEffect {
-                                        anchors.fill: parent
-                                            anchors.margins: 1
-                                        source: _roundedThumb4
-                                        maskEnabled: true
-                                        maskSource: _roundedThumb4Mask
-                                        maskThresholdMin: 0.5
-                                        maskSpreadAtMin: 0.1
+                                        decodeSize: 96
                                     }
 
                                     Rectangle {
@@ -4571,33 +4416,10 @@ Image {
                         radius: 10
                         color: win.cPrimaryCont
                         clip: true
-                        Image {
-                            id: _roundedThumb5
-                            visible: false
-                            layer.enabled: true
+                        RoundedCover {
                             anchors.fill: parent
-                            source: music.currentTrack.thumb
-                            sourceSize: Qt.size(96, 96)
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                        }
-                        Rectangle {
-                            id: _roundedThumb5Mask
-                            anchors.fill: parent
-                            radius: 10
-                            visible: false
-                            layer.enabled: true
-                                                antialiasing: true
-                                                layer.smooth: true
-                        }
-                        MultiEffect {
-                            anchors.fill: parent
-                                            anchors.margins: 1
-                            source: _roundedThumb5
-                            maskEnabled: true
-                            maskSource: _roundedThumb5Mask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 0.1
+                            source: music.currentTrack.thumb || ""
+                            decodeSize: 96
                         }
 
                         Rectangle {

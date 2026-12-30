@@ -573,6 +573,37 @@ class DiscordIPC:
         self._last_payload_key = None
         self._last_timestamps = None
         self._last_track_key = None
+        self._rpc_lock = threading.Lock()
+        self._rpc_cond = threading.Condition(self._rpc_lock)
+        self._pending_rpc = None
+        self._rpc_worker_started = False
+
+    def _ensure_rpc_worker(self):
+        if self._rpc_worker_started:
+            return
+        self._rpc_worker_started = True
+        def _loop():
+            while True:
+                with self._rpc_cond:
+                    while self._pending_rpc is None:
+                        self._rpc_cond.wait()
+                    task = self._pending_rpc
+                    self._pending_rpc = None
+                try:
+                    kind, args = task
+                    if kind == "set":
+                        self._set_activity_sync(*args)
+                    elif kind == "clear":
+                        self._clear_sync()
+                except Exception as e:
+                    print(f"[LYRA RPC] worker error: {e}", flush=True)
+        threading.Thread(target=_loop, daemon=True, name="lyra-discord-rpc").start()
+
+    def _enqueue_rpc(self, kind: str, args=()):
+        with self._rpc_cond:
+            self._pending_rpc = (kind, args)
+            self._ensure_rpc_worker()
+            self._rpc_cond.notify()
 
     def _candidates(self):
         roots = []
@@ -751,12 +782,15 @@ class DiscordIPC:
         return True
 
     def set_activity(self, title: str, artist: str, thumb: str = "", playing: bool = True, position_sec: float = 0.0, duration_sec: float = 0.0):
+        self._enqueue_rpc("set", (title, artist, thumb, playing, position_sec, duration_sec))
+
+    def _set_activity_sync(self, title: str, artist: str, thumb: str = "", playing: bool = True, position_sec: float = 0.0, duration_sec: float = 0.0):
         if not self._rpc_enabled():
-            self.clear()
+            self._clear_sync()
             return
         title_fit = self._fit_text(title)
         if not playing or not title_fit:
-            self.clear()
+            self._clear_sync()
             return
         artist_fit = self._fit_text(artist) or "Lyra"
         now_ts = int(time.time())
@@ -807,7 +841,13 @@ class DiscordIPC:
             "nonce": str(time.monotonic_ns()),
         }, payload_key=key)
 
-    def clear(self):
+    def clear(self, sync: bool = False):
+        if sync:
+            self._clear_sync()
+        else:
+            self._enqueue_rpc("clear")
+
+    def _clear_sync(self):
         self._last_payload_key = None
         if not self._connected or not self.sock:
             return
@@ -1369,7 +1409,7 @@ def _shutdown_local_proxy():
             pass
 # --- End LocalStreamProxy ---
 
-CURRENT_VERSION = "1.3.0"
+CURRENT_VERSION = "1.3.1"
 GITHUB_RELEASES_API = "https://api.github.com/repos/stralergia/Lyra/releases/latest"
 
 def _parse_ver(v: str):
@@ -1500,6 +1540,7 @@ class MusicBackend(QObject):
         self._zoom = 1.0
         self._playlists_view_mode = "grid"
         self._tracks_view_mode = "list"
+        self._progress_style = "wave"
         self._lyrics = ""
         self._lyrics_lines = []
         self._lyrics_video_id = ""
@@ -1511,10 +1552,13 @@ class MusicBackend(QObject):
                 self._zoom = max(0.5, min(2.0, float(_cfg.get("zoom", 1.0))))
                 _pvm = str(_cfg.get("playlists_view_mode", "grid")).lower()
                 _tvm = str(_cfg.get("tracks_view_mode", "list")).lower()
+                _pst = str(_cfg.get("progress_style", "wave")).lower()
                 if _pvm in ("grid", "list"):
                     self._playlists_view_mode = _pvm
                 if _tvm in ("grid", "list"):
                     self._tracks_view_mode = _tvm
+                if _pst in ("wave", "line", "bars"):
+                    self._progress_style = _pst
         except Exception:
             pass
         self._position = 0.0
@@ -1527,7 +1571,7 @@ class MusicBackend(QObject):
         self._load_cache()
 
         self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(150)
+        self._poll_timer.setInterval(60)
         self._poll_timer.timeout.connect(self._poll_mpv)
         self._mpris_last_len = -1
         self._mpris_sync_timer = QTimer(self)
@@ -2863,6 +2907,10 @@ class MusicBackend(QObject):
     def tracksViewMode(self):
         return self._tracks_view_mode
 
+    @Property(str, notify=viewModeChanged)
+    def progressStyle(self):
+        return self._progress_style
+
     def _save_view_mode(self, key: str, mode: str):
         try:
             import json
@@ -2889,6 +2937,15 @@ class MusicBackend(QObject):
             return
         self._tracks_view_mode = m
         self._save_view_mode("tracks_view_mode", m)
+        self.viewModeChanged.emit()
+
+    @Slot(str)
+    def set_progress_style(self, style):
+        s = str(style or "wave").lower()
+        if s not in ("wave", "line", "bars") or s == self._progress_style:
+            return
+        self._progress_style = s
+        self._save_view_mode("progress_style", s)
         self.viewModeChanged.emit()
 
     @Slot()
@@ -3142,7 +3199,7 @@ def main():
         except Exception:
             pass
         try:
-            music._discord_rpc.clear()
+            music._discord_rpc.clear(sync=True)
         except Exception:
             pass
         try:

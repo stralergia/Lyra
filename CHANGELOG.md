@@ -1,3 +1,8 @@
+## v1.3.1
+- Fixed play/pause and seek UI lag by moving `DiscordIPC` socket I/O to a non-blocking coalescing background worker thread (with synchronous `clear(sync=True)` on quit) and reducing progress polling interval from `150 ms` to `60 ms`.
+- Redesigned the `bars` progress style into bottom-aligned GPU **Equalizer** bars with smooth `OutQuad` height transitions and cleaner Settings labels (**Wave**, **Line**, **Equalizer**).
+- Persisted `progress_style` in `~/.config/lyra/settings.json`.
+
 ## v1.3.0
 - Added a theme-aware **List / Grid** segmented view switcher to the header for **Playlists**, **Liked Music**, opened **Playlists**, and **Search**.
 - Persisted `playlists_view_mode` and `tracks_view_mode` in `~/.config/lyra/settings.json`.

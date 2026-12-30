@@ -143,7 +143,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+0"; onActivated: win.setZoom(1.0) }
     property bool showHomeSections: true
     property bool showSettings: false
-    property string progressStyle: "wave" // "wave" (wiggle) | "line" | "bars"
+    property string progressStyle: music.progressStyle // "wave" | "line" | "bars" (Equalizer)
     property bool showPlaylists: false
     property bool showLyrics: false
     Connections {
@@ -1380,7 +1380,7 @@ Image {
                                         color: win.cOnSurface
                                     }
                                     Text {
-                                        text: "Wiggle (HEAD), Line, or Bars"
+                                        text: "Choose between Wave, Line, or Equalizer"
                                         font.pixelSize: 12
                                         color: win.cMuted
                                     }
@@ -1391,9 +1391,9 @@ Image {
                                     spacing: 8
                                     Repeater {
                                         model: [
-                                            { key: "wave", label: "Wiggle" },
+                                            { key: "wave", label: "Wave" },
                                             { key: "line", label: "Line" },
-                                            { key: "bars", label: "Bars" }
+                                            { key: "bars", label: "Equalizer" }
                                         ]
                                         delegate: Rectangle {
                                             readonly property bool active: win.progressStyle === modelData.key
@@ -1418,7 +1418,7 @@ Image {
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: win.progressStyle = modelData.key
+                                                onClicked: music.set_progress_style(modelData.key)
                                             }
                                         }
                                     }
@@ -2292,7 +2292,7 @@ Image {
                                         }
 
                                         Text {
-                                            text: "1.3.0"
+                                            text: "1.3.1"
                                             font.pixelSize: 13
                                             color: win.cMuted
                                         }
@@ -3148,50 +3148,56 @@ visible: !win.showLyrics
                                 }
                             }
 
-                            // "bars" mode: Dense, bold, GPU-accelerated waveform bars
+                            // "bars" mode: Bottom-aligned GPU Equalizer bars
                             Item {
                                 id: barsCanvas
                                 anchors.fill: parent
                                 visible: waveCanvas.styleMode === "bars"
                                 property real barPhase: 0
-                                readonly property real barW: 3.2
-                                readonly property real gap: 2.4
+                                readonly property real barW: 4.0
+                                readonly property real gap: 3.0
                                 readonly property real stepX: barW + gap
                                 readonly property int barCount: Math.max(16, Math.floor((width + gap) / stepX))
                                 readonly property real totalW: barCount * barW + (barCount - 1) * gap
                                 readonly property real offsetX: (width - totalW) * 0.5
                                 readonly property real activeX: width * Math.max(0, Math.min(1, waveCanvas.p))
-                                readonly property real maxH: Math.max(10, height - 6)
-                                readonly property real playScale: music.isPlaying ? 1.0 : 0.45
-
-                                function hash01(n) {
-                                    const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453
-                                    return x - Math.floor(x)
-                                }
+                                readonly property real maxH: Math.max(12, height - 4)
 
                                 Timer {
-                                    interval: 48
+                                    interval: 80
                                     running: barsCanvas.visible && music.isPlaying
                                     repeat: true
-                                    onTriggered: barsCanvas.barPhase += 0.12
+                                    onTriggered: barsCanvas.barPhase += 0.34
                                 }
 
                                 Repeater {
                                     model: barsCanvas.visible ? barsCanvas.barCount : 0
                                     Rectangle {
                                         required property int index
-                                        readonly property real baseVal: 0.45 + 0.55 * barsCanvas.hash01(index * 3.17 + 1.3)
-                                        readonly property real waveOsc: 0.85 + 0.15 * Math.sin(barsCanvas.barPhase + index * 0.38)
-                                        readonly property bool passed: (x + width * 0.5) <= barsCanvas.activeX
-                                        x: barsCanvas.offsetX + index * barsCanvas.stepX
+                                        readonly property real bx: barsCanvas.offsetX + index * barsCanvas.stepX
+                                        readonly property bool passed: (bx + width * 0.5) <= barsCanvas.activeX
+                                        readonly property real eqEnergy: {
+                                            const ph = barsCanvas.barPhase
+                                            const w1 = 0.5 + 0.5 * Math.sin(ph * 1.15 + index * 0.55)
+                                            const w2 = 0.5 + 0.5 * Math.sin(ph * 2.05 - index * 0.92 + 1.4)
+                                            const w3 = 0.5 + 0.5 * Math.cos(ph * 0.72 + index * 0.27)
+                                            return 0.22 + 0.78 * (0.48 * w1 + 0.34 * w2 + 0.18 * w3)
+                                        }
+                                        x: bx
+                                        anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: 2
                                         width: barsCanvas.barW
-                                        height: Math.max(5.5, Math.min(barsCanvas.maxH, barsCanvas.maxH * baseVal * waveOsc * barsCanvas.playScale))
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        radius: Math.min(width, height) * 0.5
+                                        height: {
+                                            if (!passed) return 4.0
+                                            if (!music.isPlaying) return Math.max(4.0, barsCanvas.maxH * 0.22)
+                                            return Math.max(4.0, barsCanvas.maxH * eqEnergy)
+                                        }
+                                        radius: 2
                                         color: {
                                             const c = passed ? waveCanvas.colActive : waveCanvas.colTrack
-                                            return Qt.rgba(c.r, c.g, c.b, passed ? 0.94 : 0.32)
+                                            return Qt.rgba(c.r, c.g, c.b, passed ? 0.95 : 0.32)
                                         }
+                                        Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutQuad } }
                                     }
                                 }
                             }
